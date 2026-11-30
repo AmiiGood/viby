@@ -50,10 +50,21 @@ class PlaybackService : MediaSessionService() {
     private var currentItemId: String? = null
     private val artwork by lazy { NowPlayingArtwork(applicationContext) }
     private var artworkJob: Job? = null
+    private var crossfade: CrossfadeEngine? = null
+    private var caos: CaosEngine? = null
 
     override fun onCreate() {
         super.onCreate()
+        // Seek por índice en MP3: sin esto, ExoPlayer salta asumiendo bitrate
+        // constante y en archivos VBR (típico de descargas) el salto caía a un
+        // tiempo distinto del pedido (p. ej. pedir 1:14 y quedar en 1:24). El índice
+        // de frames hace el salto exacto, también en VBR.
+        val extractores = androidx.media3.extractor.DefaultExtractorsFactory()
+            .setMp3ExtractorFlags(androidx.media3.extractor.mp3.Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(
+                androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this, extractores)
+            )
             .setHandleAudioBecomingNoisy(true) // pausa al desconectar audífonos
             // Sin esto el reproductor no participaba del foco de audio: ni callaba
             // a otras apps al empezar, ni se pausaba cuando otra (o el preview de
@@ -86,6 +97,16 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         vigilarTemporizador(player)
+
+        // Crossfade real: usa el motor principal (entra) + uno desechable (sale).
+        val fundido = CrossfadeEngine(applicationContext, player, scope).also { it.iniciar() }
+        crossfade = fundido
+        // Modo Jinx: travesuras en vivo. Mientras hace una, el crossfade espera
+        // (los dos manejan el volumen del motor principal y no pueden pisarse).
+        caos = CaosEngine(applicationContext, player, scope, fundido).also { motor ->
+            fundido.caosOcupado = { motor.ocupado }
+            motor.iniciar()
+        }
     }
 
     /**
@@ -322,6 +343,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        caos?.liberar()
+        crossfade?.liberar()
         scope.cancel()
         mediaSession?.run {
             player.release()

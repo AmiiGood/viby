@@ -119,6 +119,10 @@ class ArtistImages(
         // fuente anterior se ignora y se sobrescribe más abajo.
         if (clave in hechas) existente?.takeIf { it.length() > 0 }?.let { return it.uri }
 
+        // Modo offline / "solo con WiFi": no se sale a la red. Si ya había una foto
+        // (aunque sea de una fuente vieja) se enseña; si no, se queda el icono.
+        if (!Conectividad.puedeRedPesada()) return existente?.takeIf { it.length() > 0 }?.uri
+
         val hallazgo = descargar(nombre, otrosNombres, muestra)
         val bytes = hallazgo.bytes ?: return null
         // Si quedó un fichero a medias (la app se cerró durante la escritura) se

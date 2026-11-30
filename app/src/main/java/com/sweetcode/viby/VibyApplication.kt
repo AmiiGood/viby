@@ -13,6 +13,11 @@ class VibyApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Estado de red del proceso: lo leen la UI, los repositorios y el servicio
+        // de descargas para respetar el modo offline / "solo con WiFi".
+        com.sweetcode.viby.data.Conectividad.init(this)
+        // Duración del crossfade entre canciones (la lee el servicio de audio).
+        com.sweetcode.viby.data.CrossfadeAjuste.init(this)
         // Limpia lo que dejaron funciones ya eliminadas: el modelo de voz Vosk
         // (~40MB) del asistente y los datos de Viby FM (noticias y clips del DJ).
         runCatching {

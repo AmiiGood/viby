@@ -3,6 +3,7 @@ package com.sweetcode.viby.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sweetcode.viby.data.Conectividad
 import com.sweetcode.viby.download.DownloadProgress
 import com.sweetcode.viby.download.DownloadRepository
 import com.sweetcode.viby.download.DownloadService
@@ -45,8 +46,24 @@ class DownloadViewModel(app: Application) : AndroidViewModel(app) {
     val preview: StateFlow<PreviewState> = _preview.asStateFlow()
 
 
+    /**
+     * Si ahora no se puede salir a internet, el motivo para enseñarlo; si sí, null.
+     * Distingue "sin conexión" de "estás en datos y pediste solo WiFi", porque la
+     * solución es distinta.
+     */
+    private fun bloqueoDeRed(): String? {
+        if (Conectividad.puedeRedPesada()) return null
+        return if (!Conectividad.red.value.conectado) {
+            "Sin conexión. Conéctate a internet para usar esto."
+        } else {
+            "Estás en \"Solo con WiFi\" usando datos móviles. Conéctate a una red " +
+                "WiFi, o desactiva el ajuste para permitir datos."
+        }
+    }
+
     fun search(query: String) {
         if (query.isBlank()) return
+        bloqueoDeRed()?.let { aviso -> _state.update { it.copy(error = aviso, isSearching = false) }; return }
         viewModelScope.launch {
             _state.update { it.copy(isSearching = true, error = null) }
             val result = runCatching { repo.search(query) }
@@ -62,11 +79,13 @@ class DownloadViewModel(app: Application) : AndroidViewModel(app) {
     fun download(result: SearchResult) {
         val current = downloads.value[result.url]
         if (current is DownloadStatus.Downloading) return
+        bloqueoDeRed()?.let { aviso -> _state.update { it.copy(error = aviso) }; return }
         DownloadService.enqueue(getApplication(), result)
     }
 
     /** Genera recomendaciones a partir de semillas de la biblioteca. */
     fun loadRecommendations(seeds: List<Pair<String, String>>, ownedKeys: Set<String>) {
+        bloqueoDeRed()?.let { aviso -> _state.update { it.copy(error = aviso, isSearching = false, results = emptyList()) }; return }
         if (seeds.isEmpty()) {
             _state.update {
                 it.copy(isSearching = false, results = emptyList(),

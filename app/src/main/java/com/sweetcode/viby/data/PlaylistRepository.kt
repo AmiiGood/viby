@@ -93,6 +93,20 @@ class PlaylistRepository(private val context: Context) {
         ruta
     }
 
+    /** Guarda un bitmap generado (mosaico de mezcla) como portada y devuelve su ruta. */
+    suspend fun guardarPortadaBitmap(id: String, bitmap: android.graphics.Bitmap): String? =
+        withContext(Dispatchers.IO) {
+            val destino = File(portadas, "$id-${System.currentTimeMillis()}.jpg")
+            val ruta = runCatching {
+                destino.outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it)
+                }
+                destino.absolutePath
+            }.getOrNull() ?: return@withContext null
+            borrarPortadas(id, menos = destino.name)
+            ruta
+        }
+
     suspend fun borrarPortada(id: String) = withContext(Dispatchers.IO) {
         borrarPortadas(id, menos = null)
     }

@@ -5,13 +5,17 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sweetcode.viby.data.M3uExporter
+import com.sweetcode.viby.data.MixCover
 import com.sweetcode.viby.data.MusicRepository
 import com.sweetcode.viby.data.PlaylistRepository
 import com.sweetcode.viby.model.Playlist
+import com.sweetcode.viby.model.Song
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -38,6 +42,24 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
     fun crear(nombre: String, canciones: List<String> = emptyList()): String {
         val id = repo.nuevoId()
         aplicar(id) { it + Playlist(id = id, nombre = nombre.trim(), canciones = canciones) }
+        return id
+    }
+
+    /**
+     * Guarda una mezcla como lista: la nombra por sus artistas y le genera una
+     * portada en mosaico 2x2. Devuelve el id al momento; la portada llega después
+     * (decodificar carátulas tarda) y aparece sola cuando está lista.
+     */
+    fun crearMezcla(canciones: List<Song>): String {
+        val nombre = MixCover.nombrePorArtistas(canciones)
+        val id = crear(nombre, canciones.map { it.id })
+        viewModelScope.launch {
+            val bmp = withContext(Dispatchers.Default) {
+                MixCover.bitmapMosaico(getApplication(), canciones)
+            } ?: return@launch
+            val ruta = repo.guardarPortadaBitmap(id, bmp) ?: return@launch
+            aplicar { listas -> listas.map { if (it.id == id) it.copy(portada = ruta) else it } }
+        }
         return id
     }
 

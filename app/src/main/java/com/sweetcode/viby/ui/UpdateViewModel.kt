@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sweetcode.viby.data.Conectividad
 import com.sweetcode.viby.update.Actualizacion
 import com.sweetcode.viby.update.UpdateRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,9 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun buscar(forzar: Boolean = false) {
+        // La comprobación automática respeta el modo offline / "solo con WiFi". Si
+        // el usuario la pide a mano (forzar), se hace igual.
+        if (!forzar && !Conectividad.puedeRedPesada()) return
         viewModelScope.launch {
             repo.buscar(forzar)?.let { act -> _state.update { it.copy(disponible = act) } }
         }

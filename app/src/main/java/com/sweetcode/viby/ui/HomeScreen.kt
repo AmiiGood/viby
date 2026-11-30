@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +33,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +45,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -48,7 +55,14 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,15 +91,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.sweetcode.viby.data.ArtistImages
 import com.sweetcode.viby.data.Artista
@@ -107,40 +125,44 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     ALBUMS("Álbumes", Icons.Rounded.Album),
     ARTISTS("Artistas", Icons.Rounded.Person),
     PLAYLISTS("Listas", Icons.Rounded.QueueMusic),
-    FAVORITES("Favoritos", Icons.Rounded.Favorite),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     vm: PlayerViewModel,
-    onOpenQueue: () -> Unit,
-    onOpenEqualizer: () -> Unit,
     onOpenDownload: () -> Unit,
-    onOpenDiscover: () -> Unit,
-    onOpenRadio: () -> Unit,
+    onOpenMezclas: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenAjustes: () -> Unit,
     listasVm: PlaylistViewModel,
 ) {
     val listas by listasVm.listas.collectAsStateWithLifecycle()
     // Canción que se está guardando en una lista, si hay alguna.
     var guardando by remember { mutableStateOf<Song?>(null) }
+    // Menú de acciones (long-press) y confirmación de borrado.
+    var acciones by remember { mutableStateOf<Song?>(null) }
+    var eliminando by remember { mutableStateOf<Song?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val artistas by vm.artistas.collectAsStateWithLifecycle()
     val state by vm.uiState.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
-    val queue by vm.queue.collectAsStateWithLifecycle()
-    val abrirReproductor by vm.abrirReproductor.collectAsStateWithLifecycle()
 
     var tabIndex by rememberSaveable { mutableStateOf(0) }
     val tab = Tab.entries[tabIndex]
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
     // Referencia estable para que la lista no se recomponga con cada tick de progreso (0.5s).
     val onToggleFavorite = remember { { id: String -> vm.toggleFavorite(id) } }
+
+    // Indicador de modo offline (misma instancia de ajustes que la app).
+    val ajustes: AjustesViewModel = viewModel()
+    val red by ajustes.red.collectAsStateWithLifecycle()
+    val soloWifi by ajustes.soloConWifi.collectAsStateWithLifecycle()
+    val offline = !red.conectado || (soloWifi && red.medida)
 
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -148,7 +170,7 @@ fun HomeScreen(
 
     if (!state.hasFolder) {
         CenteredMessage(
-            title = "Bienvenido a Viby",
+            title = "Bienvenido a Jinx",
             subtitle = "Elige la carpeta donde copiaste tu música para empezar.",
             buttonText = "Elegir carpeta",
             onPick = { folderPicker.launch(null) },
@@ -156,252 +178,223 @@ fun HomeScreen(
         return
     }
 
-    // ---- Panel Now Playing arrastrable (0 = cerrado, 1 = abierto) ----
-    val scope = rememberCoroutineScope()
-    val progress = remember { Animatable(0f) }
-    var expandedTarget by rememberSaveable { mutableStateOf(false) }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fullHeightPx = constraints.maxHeight.toFloat()
-
-        // Restaura el estado abierto/cerrado (p. ej. al volver de la cola).
-        LaunchedEffect(Unit) {
-            if (expandedTarget) progress.snapTo(1f)
-        }
-
-        fun settle(open: Boolean) {
-            expandedTarget = open
-            scope.launch {
-                progress.animateTo(if (open) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow))
-            }
-        }
-
-        // El reproductor es una capa superpuesta, no un destino de navegación, así
-        // que el sistema no sabía que había algo que cerrar y el botón atrás sacaba
-        // de la app. Lo mismo con la búsqueda abierta.
-        BackHandler(enabled = expandedTarget || searching) {
-            when {
-                expandedTarget -> settle(false)
-                searching -> { query = ""; searching = false }
-            }
-        }
-
-        // Radio no tiene reproductor completo: cuando pide abrirlo, vuelve aquí y
-        // se despliega. La señal se consume para que no se repita al recomponer.
-        LaunchedEffect(abrirReproductor) {
-            if (abrirReproductor && state.currentSong != null) {
-                settle(true)
-                vm.reproductorYaAbierto()
-            }
-        }
-
-        val dragState = rememberDraggableState { delta ->
-            scope.launch {
-                val newP = (progress.value - delta / fullHeightPx).coerceIn(0f, 1f)
-                progress.snapTo(newP)
-            }
-        }
-        val dragModifier = Modifier.draggable(
-            state = dragState,
-            orientation = Orientation.Vertical,
-            onDragStopped = { velocity ->
-                // velocidad negativa = hacia arriba (abrir)
-                val open = velocity < -800f || (velocity <= 800f && progress.value > 0.4f)
-                settle(open)
-            },
-        )
-
-        // ===== Pantalla principal (pestañas) =====
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            // El aviso de "añadida a…" se pone encima del mini reproductor, que es
-            // lo que hay justo debajo cuando algo está sonando.
-            snackbarHost = {
-                SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp))
-            },
-            topBar = {
-                Column {
-                    VibyTopBar(
+    // El mini-reproductor, la barra de navegación y el panel "Ahora suena" viven al
+    // nivel de la app (MainActivity): aquí solo va la biblioteca.
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            Column {
+                VibyTopBar(
                     title = {
                         Text(
-                            if (tab == Tab.SONGS) "Viby" else tab.label,
+                            if (tab == Tab.SONGS) "Jinx" else tab.label,
                             fontWeight = FontWeight.Bold,
                         )
                     },
                     actions = {
-                        if (tab == Tab.SONGS) {
-                            IconButton(onClick = {
-                                if (searching) query = ""
-                                searching = !searching
-                            }) {
+                        if (offline) {
+                            IconButton(onClick = onOpenAjustes) {
                                 Icon(
-                                    imageVector = if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
-                                    contentDescription = if (searching) "Cerrar búsqueda" else "Buscar",
+                                    Icons.Rounded.CloudOff,
+                                    contentDescription = "Modo offline",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        if (!searching) {
-                            IconButton(onClick = onOpenRadio) {
-                                Icon(Icons.Rounded.Radio, contentDescription = "Radio")
-                            }
-                            IconButton(onClick = onOpenDiscover) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = "Descubrir")
-                            }
-                            IconButton(onClick = onOpenDownload) {
-                                Icon(Icons.Rounded.CloudDownload, contentDescription = "Descargar música")
-                            }
-                            IconButton(onClick = { folderPicker.launch(null) }) {
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = "Cambiar carpeta")
-                            }
+                        IconButton(onClick = onOpenMezclas) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = "Mezclas")
+                        }
+                        IconButton(onClick = onOpenDownload) {
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = "Descargar música")
+                        }
+                        IconButton(onClick = { folderPicker.launch(null) }) {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = "Cambiar carpeta")
+                        }
+                        IconButton(onClick = onOpenAjustes) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "Ajustes")
                         }
                     },
-                    )
-                    // El buscador va BAJO la cabecera, no dentro: un TextField mide
-                    // 56dp de alto y la barra superior no da tanto, asi que se
-                    // recortaba por arriba y perdia sus esquinas.
-                    if (tab == Tab.SONGS && searching) {
-                        SearchField(
-                            query = query,
-                            onQueryChange = { query = it },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                    VibyTabs(
-                        labels = Tab.entries.map { it.label },
-                        selected = tabIndex,
-                        onSelect = { tabIndex = it },
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
-            },
-            bottomBar = {
-                Column {
-                    state.currentSong?.let { song ->
-                        MiniPlayer(
-                            song = song,
-                            isPlaying = state.isPlaying,
-                            // null = sin barra: emisora en vivo o duracion aun desconocida.
-                            progress = if (state.durationMs > 0)
-                                state.positionMs.toFloat() / state.durationMs else null,
-                            // Una emisora no tiene caratula embebida que extraer: el
-                            // servicio resuelve su portada (o su logo) a un fichero.
-                            artworkUrl = state.artworkUri?.takeIf { state.currentStation != null || state.previewUrl != null }
-                                ?.toString(),
-                            onExpand = { settle(true) },
-                            onPlayPause = vm::togglePlay,
-                            onNext = vm::next,
-                            dragModifier = dragModifier,
-                        )
-                    }
-                }
-            },
-        ) { padding ->
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                when {
-                    state.isLoading && songs.isEmpty() -> Box(
-                        Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                )
+                VibyTabs(
+                    labels = Tab.entries.map { it.label },
+                    selected = tabIndex,
+                    onSelect = { tabIndex = it },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+        },
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            when {
+                state.isLoading && songs.isEmpty() -> Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
 
-                    songs.isEmpty() -> CenteredMessage(
-                        title = "No se encontró música",
-                        subtitle = "Esa carpeta no tiene archivos de audio. Prueba con otra.",
-                        buttonText = "Elegir otra carpeta",
-                        onPick = { folderPicker.launch(null) },
-                    )
+                songs.isEmpty() -> CenteredMessage(
+                    title = "No se encontró música",
+                    subtitle = "Esa carpeta no tiene archivos de audio. Prueba con otra.",
+                    buttonText = "Elegir otra carpeta",
+                    onPick = { folderPicker.launch(null) },
+                )
 
-                    else -> when (tab) {
-                        Tab.SONGS -> {
-                            val displayed = remember(songs, query) {
-                                if (query.isBlank()) songs
-                                else songs.filter {
-                                    it.title.contains(query, true) ||
-                                        it.artist.contains(query, true) ||
-                                        it.album.contains(query, true)
-                                }
-                            }
-                            val onPlay = remember(displayed) { fn@{ i: Int -> vm.play(displayed, i) } }
-                            SongList(displayed, state.currentSong?.id, favorites, state.isPlaying, onPlay, onToggleFavorite, onAnadirALista = { guardando = it })
-                        }
-
-                        Tab.ALBUMS -> AlbumList(songs, onOpenAlbum)
-                        Tab.ARTISTS -> ArtistList(
-                            artistas, onOpenArtist, vm.carpetaRaiz, vm.artistImages,
-                            onUnir = vm::unirArtistas,
-                            onSeparar = vm::separarArtistas,
-                        )
-                        Tab.PLAYLISTS -> PlaylistList(
-                            listas = listas,
-                            onAbrir = onOpenPlaylist,
-                            onCrear = { nombre -> onOpenPlaylist(listasVm.crear(nombre)) },
-                        )
-                        Tab.FAVORITES -> {
-                            val favSongs = remember(songs, favorites) {
-                                songs.filter { it.id in favorites }
-                            }
-                            if (favSongs.isEmpty()) {
-                                EmptyHint("Aún no tienes favoritos.\nToca el ❤ en una canción para agregarla.")
-                            } else {
-                                val onPlayFav = remember(favSongs) { fn@{ i: Int -> vm.play(favSongs, i) } }
-                                SongList(favSongs, state.currentSong?.id, favorites, state.isPlaying, onPlayFav, onToggleFavorite, onAnadirALista = { guardando = it })
-                            }
-                        }
+                else -> when (tab) {
+                    Tab.SONGS -> {
+                        val onPlay = remember(songs) { fn@{ i: Int -> vm.play(songs, i) } }
+                        SongList(songs, state.currentSong?.id, favorites, state.isPlaying, onPlay, onToggleFavorite, onAcciones = { acciones = it })
                     }
+
+                    Tab.ALBUMS -> AlbumList(songs, onOpenAlbum)
+                    Tab.ARTISTS -> ArtistList(
+                        artistas, onOpenArtist, vm.carpetaRaiz, vm.artistImages,
+                        onUnir = vm::unirArtistas,
+                        onSeparar = vm::separarArtistas,
+                    )
+                    Tab.PLAYLISTS -> PlaylistList(
+                        listas = listas,
+                        favoritos = favorites.size,
+                        onAbrir = onOpenPlaylist,
+                        onCrear = { nombre -> onOpenPlaylist(listasVm.crear(nombre)) },
+                        onAbrirFavoritos = onOpenFavorites,
+                    )
                 }
             }
         }
+    }
 
-        guardando?.let { song ->
-            val scope = rememberCoroutineScope()
-            DialogoAnadirALista(
-                listas = listas,
-                onElegir = { lista ->
-                    val metidas = listasVm.anadir(lista.id, listOf(song.id))
-                    guardando = null
-                    scope.launch {
-                        snackbar.showSnackbar(
-                            if (metidas > 0) "Añadida a ${lista.nombre}"
-                            else "Ya estaba en ${lista.nombre}"
-                        )
-                    }
-                },
-                onCrear = { nombre ->
-                    listasVm.crear(nombre, listOf(song.id))
-                    guardando = null
-                    scope.launch { snackbar.showSnackbar("Lista \"$nombre\" creada") }
-                },
-                onCerrar = { guardando = null },
-            )
-        }
+    guardando?.let { song ->
+        val scope = rememberCoroutineScope()
+        DialogoAnadirALista(
+            listas = listas,
+            onElegir = { lista ->
+                val metidas = listasVm.anadir(lista.id, listOf(song.id))
+                guardando = null
+                scope.launch {
+                    snackbar.showSnackbar(
+                        if (metidas > 0) "Añadida a ${lista.nombre}"
+                        else "Ya estaba en ${lista.nombre}"
+                    )
+                }
+            },
+            onCrear = { nombre ->
+                listasVm.crear(nombre, listOf(song.id))
+                guardando = null
+                scope.launch { snackbar.showSnackbar("Lista \"$nombre\" creada") }
+            },
+            onCerrar = { guardando = null },
+        )
+    }
 
-        // ===== Panel Now Playing (se desliza sobre todo) =====
-        val current = state.currentSong
-        if (current != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationY = (1f - progress.value) * fullHeightPx }
-                    .then(dragModifier),
-            ) {
-                NowPlayingScreen(
-                    song = current,
-                    state = state,
-                    isFavorite = current.id in favorites,
-                    onClose = { settle(false) },
-                    onOpenQueue = onOpenQueue,
-                    onOpenEqualizer = onOpenEqualizer,
-                    onToggleFavorite = { vm.toggleFavorite(current.id) },
-                    onPlayPause = vm::togglePlay,
-                    onNext = vm::next,
-                    onPrevious = vm::previous,
-                    onSeek = vm::seekTo,
-                    onToggleShuffle = vm::toggleShuffle,
-                    onCycleRepeat = vm::cycleRepeat,
-                    nextSong = queue.getOrNull(state.currentIndex + 1),
+    acciones?.let { song ->
+        AccionesDeCancion(
+            song = song,
+            onAnadirALista = { acciones = null; guardando = song },
+            onQuitar = {
+                acciones = null
+                vm.ocultarCancion(song.id)
+                scope.launch {
+                    val r = snackbar.showSnackbar(
+                        message = "Quitada de la biblioteca",
+                        actionLabel = "Deshacer",
+                    )
+                    if (r == SnackbarResult.ActionPerformed) vm.mostrarCancion(song.id)
+                }
+            },
+            onEliminar = { acciones = null; eliminando = song },
+            onCerrar = { acciones = null },
+        )
+    }
+
+    eliminando?.let { song ->
+        ConfirmarEliminar(
+            song = song,
+            onConfirmar = {
+                eliminando = null
+                vm.eliminarCancion(song)
+                scope.launch { snackbar.showSnackbar("Eliminada del dispositivo") }
+            },
+            onCancelar = { eliminando = null },
+        )
+    }
+}
+
+/** Menú de acciones de una canción (long-press en la biblioteca). */
+@Composable
+private fun AccionesDeCancion(
+    song: Song,
+    onAnadirALista: () -> Unit,
+    onQuitar: () -> Unit,
+    onEliminar: () -> Unit,
+    onCerrar: () -> Unit,
+) {
+    Dialog(onDismissRequest = onCerrar) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Text(
+                    text = song.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+                FilaAccion(Icons.Rounded.PlaylistAdd, "Añadir a una lista", onAnadirALista)
+                FilaAccion(Icons.Rounded.VisibilityOff, "Quitar de la biblioteca", onQuitar)
+                FilaAccion(
+                    Icons.Rounded.DeleteOutline,
+                    "Eliminar del dispositivo",
+                    onEliminar,
+                    tinte = MaterialTheme.colorScheme.error,
                 )
             }
         }
     }
+}
+
+@Composable
+private fun FilaAccion(
+    icono: androidx.compose.ui.graphics.vector.ImageVector,
+    texto: String,
+    onClick: () -> Unit,
+    tinte: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icono, contentDescription = null, tint = tinte)
+        Spacer(Modifier.width(16.dp))
+        Text(texto, color = tinte, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Confirmación antes de borrar el archivo (permanente). */
+@Composable
+private fun ConfirmarEliminar(song: Song, onConfirmar: () -> Unit, onCancelar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("¿Eliminar del dispositivo?") },
+        text = {
+            Text(
+                "Se borrará el archivo \"${song.title}\" de forma permanente. " +
+                    "Esto no se puede deshacer.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirmar) {
+                Text("Eliminar", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
 }
 
 @Composable
@@ -412,7 +405,7 @@ private fun SongList(
     isPlaying: Boolean,
     onPlay: (Int) -> Unit,
     onToggleFavorite: (String) -> Unit,
-    onAnadirALista: ((Song) -> Unit)? = null,
+    onAcciones: ((Song) -> Unit)? = null,
 ) {
     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
@@ -423,7 +416,7 @@ private fun SongList(
                 onClick = { onPlay(index) },
                 onToggleFavorite = { onToggleFavorite(song.id) },
                 isPlaying = isPlaying,
-                onLongClick = onAnadirALista?.let { { it(song) } },
+                onLongClick = onAcciones?.let { { it(song) } },
             )
         }
     }
@@ -436,27 +429,62 @@ private fun AlbumList(songs: List<Song>, onOpenAlbum: (String) -> Unit) {
             .map { (name, list) -> Triple(name, list.first(), list.size) }
             .sortedBy { it.first.lowercase() }
     }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-        items(albums, key = { it.first }) { (name, sample, count) ->
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clickable { onOpenAlbum(name) }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AlbumArt(uri = sample.uri, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-                    Text("${sample.artist} · $count canciones", maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    // Caja de discos: portadas grandes con el vinilo asomando por detrás.
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        gridItems(albums, key = { it.first }) { (name, sample, count) ->
+            Column(Modifier.clickable { onOpenAlbum(name) }) {
+                CrateCover(sample.uri)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "${sample.artist} · $count", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
+
+/** Marco "crate": un vinilo con surcos asoma por detrás de la portada, a la derecha. */
+@Composable
+private fun CrateFrame(cover: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+        Canvas(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight(0.9f).aspectRatio(1f),
+        ) {
+            val r = size.minDimension / 2f
+            drawCircle(Color(0xFF1B1B1B), radius = r)
+            drawCircle(Color.White.copy(alpha = 0.20f), radius = r, style = Stroke(width = 1.2.dp.toPx()))
+            for (i in 1..4) {
+                drawCircle(
+                    Color.White.copy(alpha = 0.06f),
+                    radius = r * (0.45f + i * 0.12f),
+                    style = Stroke(width = 1f),
+                )
+            }
+            drawCircle(Color(0xFFD4232E), radius = r * 0.30f)
+            drawCircle(Color(0xFF1B1B1B), radius = r * 0.06f)
+        }
+        Box(
+            Modifier.align(Alignment.CenterStart)
+                .fillMaxWidth(0.78f).aspectRatio(1f)
+                .clip(RoundedCornerShape(10.dp)),
+        ) { cover() }
+    }
+}
+
+@Composable
+private fun CrateCover(uri: Uri) = CrateFrame { AlbumArt(uri = uri, modifier = Modifier.fillMaxSize()) }
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
@@ -472,35 +500,35 @@ private fun ArtistList(
     var menuDe by remember { mutableStateOf<Artista?>(null) }
     var uniendo by remember { mutableStateOf<Artista?>(null) }
 
-    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-        items(artists, key = { it.clave }) { artista ->
-            val name = artista.nombre
-            val count = artista.canciones.size
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .combinedClickable(
-                        onClick = { onOpenArtist(artista.clave) },
-                        onLongClick = { menuDe = artista },
-                    )
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        gridItems(artists, key = { it.clave }) { artista ->
+            Column(
+                modifier = Modifier.combinedClickable(
+                    onClick = { onOpenArtist(artista.clave) },
+                    onLongClick = { menuDe = artista },
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                FotoDeArtista(recordarFotoDeArtista(artista, raiz, imagenes), Modifier.size(52.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        // Cuando hay artistas unidos se dice cuáles, para que no
-                        // parezca que las canciones salieron de la nada.
-                        if (artista.unidos.isEmpty()) "$count canciones"
-                        else "$count canciones · con ${artista.unidos.joinToString(", ")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                FotoDeArtista(
+                    recordarFotoDeArtista(artista, raiz, imagenes),
+                    Modifier.fillMaxWidth().aspectRatio(1f),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    artista.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                )
+                Text(
+                    "${artista.canciones.size} canciones", maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -659,20 +687,51 @@ private fun CenteredMessage(title: String, subtitle: String, buttonText: String,
 @Composable
 private fun PlaylistList(
     listas: List<Playlist>,
+    favoritos: Int,
     onAbrir: (String) -> Unit,
     onCrear: (String) -> Unit,
+    onAbrirFavoritos: () -> Unit,
 ) {
     var creando by remember { mutableStateOf(false) }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        // Favoritos: una lista automática fija, llena con el corazón de cada canción.
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clickable { creando = true }
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Column(Modifier.clickable { onAbrirFavoritos() }) {
                 Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Favoritos",
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    if (favoritos == 1) "1 canción" else "$favoritos canciones",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            Column(Modifier.clickable { creando = true }) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -680,38 +739,33 @@ private fun PlaylistList(
                         Icons.Rounded.Add,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(40.dp),
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     "Crear lista",
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
-        items(listas, key = { it.id }) { lista ->
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clickable { onAbrir(lista.id) }
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PortadaDeLista(lista.portada, Modifier.size(52.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        lista.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        if (lista.canciones.size == 1) "1 canción"
-                        else "${lista.canciones.size} canciones",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        gridItems(listas, key = { it.id }) { lista ->
+            Column(Modifier.clickable { onAbrir(lista.id) }) {
+                CrateFrame { PortadaDeLista(lista.portada, Modifier.fillMaxSize()) }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    lista.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    if (lista.canciones.size == 1) "1 canción"
+                    else "${lista.canciones.size} canciones",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

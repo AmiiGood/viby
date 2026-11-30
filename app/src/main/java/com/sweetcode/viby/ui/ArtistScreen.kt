@@ -33,15 +33,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.sweetcode.viby.data.Artista
+import com.sweetcode.viby.data.ArtistInfo
 import com.sweetcode.viby.model.Song
+import com.sweetcode.viby.ui.components.BioDeArtista
 import com.sweetcode.viby.ui.components.FotoDeArtista
 import com.sweetcode.viby.ui.components.SongRow
 import com.sweetcode.viby.ui.components.VibyTopBar
+import com.sweetcode.viby.ui.components.recordarInfoDeArtista
 import com.sweetcode.viby.ui.theme.rememberVibyPalette
 
 /**
@@ -58,6 +63,8 @@ fun ArtistScreen(
     foto: Uri?,
     currentId: String?,
     favorites: Set<String>,
+    info: ArtistInfo,
+    puedeRed: Boolean,
     onBack: () -> Unit,
     onPlay: (List<Song>, Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
@@ -68,6 +75,8 @@ fun ArtistScreen(
     // discos salen agrupados sin tener que reordenar nada.
     val porAlbum = remember(canciones) { canciones.groupBy { it.album } }
     val paleta = rememberVibyPalette(songUri = null, artworkUri = foto)
+    val datos = recordarInfoDeArtista(artista, puedeRed, info)
+    val bio = datos.bio
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -81,11 +90,18 @@ fun ArtistScreen(
                 Cabecera(
                     artista = artista,
                     foto = foto,
+                    fondo = datos.fondo,
                     albumes = porAlbum.size,
                     acento = paleta.acento,
                     onPlay = { onPlay(canciones, 0) },
                     onShuffle = { onShuffle(canciones) },
                 )
+            }
+            bio?.let {
+                item(key = "bio") {
+                    Spacer(Modifier.height(8.dp))
+                    BioDeArtista(texto = it, acento = paleta.acento)
+                }
             }
             for ((album, suyas) in porAlbum) {
                 item(key = "album:$album") {
@@ -120,6 +136,7 @@ fun ArtistScreen(
 private fun Cabecera(
     artista: Artista,
     foto: Uri?,
+    fondo: java.io.File?,
     albumes: Int,
     acento: Color,
     onPlay: () -> Unit,
@@ -135,11 +152,33 @@ private fun Cabecera(
                     0f to acento.copy(alpha = 0.22f),
                     1f to Color.Transparent,
                 )
-            )
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            ),
     ) {
+        // Fanart de fondo cuando TheAudioDB lo tiene. Va atenuado y con un velo
+        // oscuro degradado encima, para que el texto blanco siempre se lea.
+        if (fondo != null) {
+            AsyncImage(
+                model = fondo,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.5f,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to MaterialTheme.colorScheme.background.copy(alpha = 0.35f),
+                            1f to MaterialTheme.colorScheme.background,
+                        )
+                    ),
+            )
+        }
         Column(
-            Modifier.fillMaxWidth(),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             FotoDeArtista(foto, Modifier.size(150.dp))

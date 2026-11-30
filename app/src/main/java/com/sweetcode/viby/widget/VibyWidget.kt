@@ -115,7 +115,7 @@ private fun WidgetContent(title: String, artist: String, playing: Boolean, cover
             Spacer(GlanceModifier.defaultWeight())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = title.ifBlank { "Viby" },
+                    text = title.ifBlank { "Jinx" },
                     style = TextStyle(
                         color = ColorProvider(Color.White),
                         fontSize = 15.sp,

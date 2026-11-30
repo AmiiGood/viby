@@ -38,7 +38,7 @@ fun UpdateDialog(
         // Mientras baja no se cierra tocando fuera: parecería que se canceló.
         onDismissRequest = { if (!state.descargando) onPosponer() },
         icon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null) },
-        title = { Text("Viby ${act.version} disponible") },
+        title = { Text("Jinx ${act.version} disponible") },
         text = {
             Column {
                 Text(

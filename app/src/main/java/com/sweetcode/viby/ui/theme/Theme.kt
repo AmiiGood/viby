@@ -8,6 +8,10 @@ import androidx.compose.ui.graphics.Color
 private val VibyColorScheme = darkColorScheme(
     primary = VibyAccent,
     onPrimary = Color.White,
+    // Sin esto, los roles "container" caen a los morados por defecto de Material
+    // (p. ej. el tile de "Crear lista"): se fijan en la familia roja.
+    primaryContainer = VibyRojoContenedor,
+    onPrimaryContainer = VibyRojoSobreContenedor,
     secondary = VibyAccentDark,
     onSecondary = Color.White,
     tertiary = VibyFavorite,

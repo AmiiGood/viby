@@ -203,6 +203,29 @@ class MusicRepository(private val context: Context) {
 
     data class PlaybackState(val ids: List<String>, val index: Int, val positionMs: Long)
 
+    // ---- Canciones ocultas (quitadas de la biblioteca) ----
+
+    /**
+     * Canciones que el usuario quitó de la biblioteca (por su uri).
+     *
+     * No se borra el archivo: solo se esconde. Como la uri es estable, sigue oculta
+     * aunque se reescane la carpeta —justo lo que hace falta para los audios "colados"
+     * (notas de voz, clips) que si no reaparecerían en cada escaneo.
+     */
+    fun loadHidden(): Set<String> =
+        prefs.getStringSet(KEY_HIDDEN, emptySet())?.toSet() ?: emptySet()
+
+    fun saveHidden(ids: Set<String>) {
+        prefs.edit().putStringSet(KEY_HIDDEN, ids).apply()
+    }
+
+    /** Borra el archivo del dispositivo (permanente). Requiere permiso de escritura. */
+    suspend fun eliminarArchivo(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            DocumentFile.fromSingleUri(context, uri)?.delete() == true
+        }.getOrDefault(false)
+    }
+
     // ---- Favoritos ----
 
     fun loadFavorites(): Set<String> =
@@ -271,6 +294,7 @@ class MusicRepository(private val context: Context) {
         private const val KEY_PB_INDEX = "pb_index"
         private const val KEY_PB_POS = "pb_position"
         private const val KEY_FAV = "favorites"
+        private const val KEY_HIDDEN = "hidden_songs"
         private const val KEY_SHUFFLE = "pb_shuffle"
         private const val KEY_REPEAT = "pb_repeat"
         private const val KEY_ALIAS = "artist_aliases"

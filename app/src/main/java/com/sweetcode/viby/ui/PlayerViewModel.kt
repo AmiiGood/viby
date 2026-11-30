@@ -14,6 +14,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.sweetcode.viby.data.ArtistImages
+import com.sweetcode.viby.data.ArtistInfo
 import com.sweetcode.viby.data.ArtistNames
 import com.sweetcode.viby.data.Artista
 import com.sweetcode.viby.data.MusicRepository
@@ -41,8 +42,68 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Resuelve (y descarga una vez) las fotos de artista. */
     val artistImages = ArtistImages(app, repo)
 
+    /** Biografías de artista, cacheadas en disco para verlas sin conexión. */
+    val artistInfo = ArtistInfo(app)
+
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs.asStateFlow()
+
+    // Biblioteca completa recién escaneada (incluye ocultas); [_songs] es esta menos
+    // las ocultas. Se guarda para poder listar y restaurar lo oculto.
+    private var _todas: List<Song> = emptyList()
+    private val _ocultas = MutableStateFlow(repo.loadHidden())
+    val ocultas: StateFlow<Set<String>> = _ocultas.asStateFlow()
+
+    /** Fija la biblioteca cruda y publica la visible (sin ocultas). */
+    private fun aplicarBiblioteca(todas: List<Song>) {
+        _todas = todas
+        refiltrar()
+    }
+
+    private fun refiltrar() {
+        val visibles = _todas.filter { it.id !in _ocultas.value }
+        songById = visibles.associateBy { it.id }
+        _songs.value = visibles
+        // De aquí salen los cameos del Modo Jinx (lo oculto no se cuela).
+        com.sweetcode.viby.data.Jinx.biblioteca = visibles
+    }
+
+    /** Quita una canción de la biblioteca (la oculta; no borra el archivo). */
+    fun ocultarCancion(id: String) {
+        _ocultas.value = _ocultas.value + id
+        repo.saveHidden(_ocultas.value)
+        refiltrar()
+    }
+
+    /** Vuelve a mostrar una canción oculta. */
+    fun mostrarCancion(id: String) {
+        _ocultas.value = _ocultas.value - id
+        repo.saveHidden(_ocultas.value)
+        refiltrar()
+    }
+
+    fun restaurarOcultas() {
+        _ocultas.value = emptySet()
+        repo.saveHidden(emptySet())
+        refiltrar()
+    }
+
+    /** Las canciones ahora ocultas (para listarlas y poder restaurarlas). */
+    fun cancionesOcultas(): List<Song> = _todas.filter { it.id in _ocultas.value }
+
+    /** Borra el archivo del dispositivo (permanente) y lo saca de la biblioteca. */
+    fun eliminarCancion(song: Song) {
+        viewModelScope.launch {
+            if (repo.eliminarArchivo(song.uri)) {
+                _todas = _todas.filterNot { it.id == song.id }
+                if (song.id in _ocultas.value) {
+                    _ocultas.value = _ocultas.value - song.id
+                    repo.saveHidden(_ocultas.value)
+                }
+                refiltrar()
+            }
+        }
+    }
 
     private val _aliasArtistas = MutableStateFlow(repo.loadArtistAliases())
 
@@ -187,8 +248,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             // 1) Carga instantánea desde caché (si hay) para no esperar el escaneo.
             if (useCacheFirst) {
                 repo.loadCache(uri)?.let { cached ->
-                    songById = cached.associateBy { it.id }
-                    _songs.value = cached
+                    aplicarBiblioteca(cached)
                     tryRestorePlayback()
                 }
             }
@@ -197,8 +257,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             val showLoading = _songs.value.isEmpty()
             if (showLoading) _uiState.value = _uiState.value.copy(isLoading = true)
             val list = repo.scanAndCache(uri)
-            songById = list.associateBy { it.id }
-            _songs.value = list
+            aplicarBiblioteca(list)
             _uiState.value = _uiState.value.copy(isLoading = false)
             tryRestorePlayback()
         }
@@ -208,13 +267,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         if (index !in list.indices) return
         playingStation = null
-        // La cola = lo que tocaste + el resto de la biblioteca a continuación,
-        // para que al terminar la lista siga sonando con las demás canciones.
-        val contextIds = list.mapTo(HashSet()) { it.id }
-        val tail = _songs.value.filter { it.id !in contextIds }
-        val fullQueue = list + tail
-        baseOrder = fullQueue
-        val ordered = if (shuffleOn) shuffledWithFirst(fullQueue, index) else fullQueue
+        // La cola es EXACTAMENTE la lista que tocaste (biblioteca completa, álbum,
+        // artista, lista, favoritos…): así una selección se escucha sola, sin que
+        // se cuele el resto de la biblioteca. En aleatorio solo baraja esa lista.
+        baseOrder = list
+        val ordered = if (shuffleOn) shuffledWithFirst(list, index) else list
         val startIndex = if (shuffleOn) 0 else index
         c.setMediaItems(ordered.map { it.toMediaItem() }, startIndex, 0L)
         c.prepare()
@@ -330,6 +387,25 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Refleja la posición de inmediato (aunque esté en pausa) para que el slider no salte.
         _uiState.value = _uiState.value.copy(positionMs = ms)
         persistPlayback()
+    }
+
+    /** Estado del Modo Jinx (caos + visual). */
+    val jinxActivo: StateFlow<Boolean> = com.sweetcode.viby.data.Jinx.activo
+
+    /** Enciende/apaga el Modo Jinx. Al encenderlo, el caos implica aleatorio. */
+    fun toggleJinx() {
+        val nuevo = !com.sweetcode.viby.data.Jinx.activo.value
+        com.sweetcode.viby.data.Jinx.set(nuevo)
+        if (nuevo && !shuffleOn) toggleShuffle()
+    }
+
+    /** Nivel de caos del Modo Jinx. */
+    val nivelJinx: StateFlow<com.sweetcode.viby.data.NivelJinx> = com.sweetcode.viby.data.Jinx.nivel
+
+    /** Elige el nivel; si el modo estaba apagado, lo enciende (elegir = empezar). */
+    fun elegirNivelJinx(nivel: com.sweetcode.viby.data.NivelJinx) {
+        com.sweetcode.viby.data.Jinx.setNivel(nivel)
+        if (!com.sweetcode.viby.data.Jinx.activo.value) toggleJinx()
     }
 
     fun toggleShuffle() {

@@ -1,9 +1,29 @@
 package com.sweetcode.viby.ui
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +42,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -39,6 +63,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,15 +72,18 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -63,6 +91,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,10 +104,36 @@ import coil.compose.AsyncImage
 import com.sweetcode.viby.ui.components.AlbumArt
 import com.sweetcode.viby.ui.components.AudioCover
 import com.sweetcode.viby.ui.components.AvisoTemporizador
+import com.sweetcode.viby.ui.components.BotonJinx
 import com.sweetcode.viby.ui.components.BotonTemporizador
+import com.sweetcode.viby.ui.components.CapaEfectosJinx
+import com.sweetcode.viby.ui.components.EscucharJinx
+import com.sweetcode.viby.ui.components.rememberEfectosJinx
+import com.sweetcode.viby.ui.components.sacudidaJinx
+import com.sweetcode.viby.data.NivelJinx
+import androidx.compose.runtime.rememberCoroutineScope
 import com.sweetcode.viby.ui.theme.VibyPalette
 import com.sweetcode.viby.ui.theme.rememberVibyPalette
+import androidx.compose.runtime.Stable
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import kotlin.math.roundToInt
+
+/**
+ * Posición de búsqueda compartida entre el disco y la barra mientras se arrastra.
+ *
+ * Es `null` cuando nadie está buscando (se muestra la posición real de la canción).
+ * Al girar el disco se escribe aquí, y la barra de abajo la lee para moverse en vivo
+ * hacia donde va a caer; y al arrastrar la barra, el brazo del disco la sigue. Así
+ * los dos quedan conectados en vez de ir cada uno por su lado.
+ */
+@Stable
+private class ScrubController {
+    var fraccion by mutableStateOf<Float?>(null)
+}
 
 @Composable
 fun NowPlayingScreen(
@@ -96,14 +151,51 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     nextSong: Song? = null,
+    queue: List<Song> = emptyList(),
+    currentIndex: Int = -1,
+    onPlayQueueIndex: (Int) -> Unit = {},
+    onRemoveFromQueue: (Int) -> Unit = {},
+    jinxActivo: Boolean = false,
+    onToggleJinx: () -> Unit = {},
+    nivelJinx: NivelJinx = NivelJinx.DESQUICIADO,
+    onElegirNivelJinx: (NivelJinx) -> Unit = {},
 ) {
+    // Lado B: voltear el disco muestra la cola.
+    var ladoB by remember { mutableStateOf(false) }
+    // Modo Jinx: reacciones en pantalla a cada travesura del motor de caos.
+    val efectos = rememberEfectosJinx()
+    val scopeJinx = rememberCoroutineScope()
+    EscucharJinx(jinxActivo, efectos)
+    // Búsqueda compartida disco↔barra (ver ScrubController).
+    val scrub = remember { ScrubController() }
     // Una emisora no tiene caratula embebida que extraer de su URL: la portada
     // la resuelve el servicio y llega ya como fichero en artworkUri.
     val artModel: Any = state.artworkUri?.takeIf { state.currentStation != null || state.previewUrl != null }
         ?: AudioCover(song.uri)
 
     // El color sale de la carátula: es la idea entera de esta dirección.
-    val paleta = rememberVibyPalette(songUri = song.uri, artworkUri = state.artworkUri)
+    val paletaBase = rememberVibyPalette(songUri = song.uri, artworkUri = state.artworkUri)
+
+    // Modo Jinx: la paleta se va a neón Arcane (acento que late entre magenta y azul
+    // eléctrico) y el fondo se oscurece. Todo lo de abajo usa [paleta], así que con
+    // reasignarla aquí el lavado visual se propaga solo.
+    val transicionJinx = rememberInfiniteTransition(label = "jinx")
+    val jinxAcento by transicionJinx.animateColor(
+        initialValue = Color(0xFFFF2D95),      // magenta
+        targetValue = Color(0xFF00E5FF),       // azul eléctrico
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "jinxAcento",
+    )
+    val paleta = if (jinxActivo) paletaBase.copy(
+        acento = jinxAcento,
+        acentoSuave = jinxAcento.copy(alpha = 0.22f),
+        fondoInicio = Color(0xFF1A0410),
+        fondoMedio = Color(0xFF0B0206),
+        fondoFin = Color(0xFF000000),
+    ) else paletaBase
 
     BoxWithConstraints(
         Modifier
@@ -125,6 +217,7 @@ fun NowPlayingScreen(
             // botones (o la barra de tareas de Samsung) el contenido de abajo
             // quedaba debajo del sistema. Con gestos apenas se notaba.
             modifier = Modifier
+                .sacudidaJinx(efectos)   // tiembla con las travesuras
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -158,42 +251,31 @@ fun NowPlayingScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // Salida de audio: abre el selector del sistema, que es quien
-                // sabe de verdad qué dispositivos hay conectados.
-                val contexto = LocalContext.current
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    IconButton(onClick = {
-                        // No hay constante pública para este panel; la acción va por
-                        // nombre y no existe en todos los dispositivos, de ahí el runCatching.
-                        runCatching {
-                            contexto.startActivity(
-                                Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
-                                    .putExtra("package_name", contexto.packageName)
-                            )
-                        }
-                    }) {
+                // Voltear el disco para ver la cola (Lado B).
+                if (!esHorizontal && state.currentStation == null) {
+                    IconButton(onClick = { ladoB = !ladoB }) {
                         Icon(
-                            Icons.Rounded.Headphones,
-                            contentDescription = "Salida de audio",
-                            tint = Color.White.copy(alpha = 0.8f),
+                            imageVector = if (ladoB) Icons.Rounded.Album
+                            else Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = if (ladoB) "Ver disco" else "Ver cola",
+                            tint = Color.White,
                         )
                     }
                 }
+                // Modo Jinx: tocar enciende/apaga; mantener presionado elige el nivel.
+                BotonJinx(
+                    activo = jinxActivo,
+                    nivel = nivelJinx,
+                    acento = paleta.acento,
+                    onToggle = onToggleJinx,
+                    onElegirNivel = { n ->
+                        onElegirNivelJinx(n)
+                        efectos.pintar("¡${n.etiqueta.uppercase()}!", scopeJinx)
+                    },
+                )
+                // Chip que muestra (y permite cambiar) la salida de audio actual.
+                SalidaDeAudio()
                 BotonTemporizador(paleta.acento)
-                IconButton(onClick = onOpenEqualizer) {
-                    Icon(
-                        Icons.Rounded.Equalizer,
-                        contentDescription = "Ecualizador",
-                        tint = Color.White,
-                    )
-                }
-                IconButton(onClick = onOpenQueue) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Cola",
-                        tint = Color.White,
-                    )
-                }
             }
 
             AvisoTemporizador(paleta.acento)
@@ -230,8 +312,11 @@ fun NowPlayingScreen(
                                     .fillMaxHeight()
                                     .aspectRatio(1f, matchHeightConstraintsFirst = true),
                                 proporcion = 0.97f,
+                                velocidad = if (jinxActivo) 2.4f else 1f,
+                                scrub = scrub,
                                 onNext = onNext,
                                 onPrevious = onPrevious,
+                                onSeek = onSeek,
                             )
                         }
                         Spacer(Modifier.height(18.dp))
@@ -246,7 +331,7 @@ fun NowPlayingScreen(
                     ) {
                         InfoPista(song, state, isFavorite, onToggleFavorite)
                         Spacer(Modifier.height(24.dp))
-                        Progreso(state, paleta, onSeek)
+                        Progreso(state, paleta, scrub, onSeek)
                         Spacer(Modifier.height(16.dp))
                         ControlesSecundarios(
                             state, paleta, onToggleShuffle, onCycleRepeat,
@@ -256,27 +341,51 @@ fun NowPlayingScreen(
                 }
             } else {
                 Spacer(Modifier.height(8.dp))
-                Caratula(
-                    song = song,
-                    state = state,
-                    artModel = artModel,
-                    acento = paleta.acento,
-                    // La carátula es quien cede cuando la pantalla va justa. Antes
-                    // era cuadrada al ancho pase lo que pase, así que en un móvil
-                    // la columna llenaba el alto exacto, los espaciadores flexibles
-                    // se quedaban en cero y el botón de play acababa pegado a la
-                    // tarjeta de "a continuación". Con peso puede encogerse: el
-                    // aspecto 1:1 se resuelve por el alto disponible si el ancho
-                    // no cabe, y sigue centrada.
-                    modifier = Modifier.weight(8f, fill = false).aspectRatio(1f),
-                    onNext = onNext,
-                    onPrevious = onPrevious,
+                // Disco por delante; al voltear (Lado B) muestra la cola.
+                val flip by animateFloatAsState(
+                    targetValue = if (ladoB) 180f else 0f,
+                    animationSpec = tween(480),
+                    label = "flip",
                 )
+                Box(
+                    modifier = Modifier
+                        .weight(8f, fill = false)
+                        .aspectRatio(1f)
+                        .graphicsLayer {
+                            rotationY = flip
+                            cameraDistance = 16f * density
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (flip <= 90f) {
+                        Caratula(
+                            song = song,
+                            state = state,
+                            artModel = artModel,
+                            acento = paleta.acento,
+                            modifier = Modifier.fillMaxSize(),
+                            velocidad = if (jinxActivo) 2.4f else 1f,
+                            scrub = scrub,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            onSeek = onSeek,
+                        )
+                    } else {
+                        ColaLadoB(
+                            queue = queue,
+                            currentIndex = currentIndex,
+                            acento = paleta.acento,
+                            onPlay = onPlayQueueIndex,
+                            onRemove = onRemoveFromQueue,
+                            modifier = Modifier.fillMaxSize().graphicsLayer { rotationY = 180f },
+                        )
+                    }
+                }
                 Spacer(Modifier.height(24.dp))
                 InfoPista(song, state, isFavorite, onToggleFavorite)
                 Spacer(Modifier.height(12.dp))
                 ProgresoYControles(
-                    state, paleta, onSeek, onPlayPause,
+                    state, paleta, scrub, onSeek, onPlayPause,
                     onNext, onPrevious, onToggleShuffle, onCycleRepeat,
                 )
                 Spacer(Modifier.weight(1f))
@@ -284,7 +393,7 @@ fun NowPlayingScreen(
 
             // Lo que viene después. Una emisora no tiene cola, así que solo sale
             // cuando de verdad hay una canción siguiente.
-            if (!esHorizontal && nextSong != null && state.currentStation == null) {
+            if (!ladoB && !esHorizontal && nextSong != null && state.currentStation == null) {
                 // Separación mínima pase lo que pase: el espaciador flexible de
                 // arriba vale cero en cuanto la pantalla se queda sin sitio.
                 Spacer(Modifier.height(20.dp))
@@ -293,7 +402,7 @@ fun NowPlayingScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color.White.copy(alpha = 0.08f))
-                        .clickable(onClick = onOpenQueue)
+                        .clickable(onClick = { ladoB = true })
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -323,11 +432,82 @@ fun NowPlayingScreen(
                 Spacer(Modifier.height(8.dp))
             }
         }
+        // Lavado glitch del Modo Jinx, encima de todo. No intercepta toques.
+        if (jinxActivo) GlitchJinx(paleta.acento, Modifier.matchParentSize())
+        // Grafitis, flash del drop, oscurecido y el sticker del cameo.
+        CapaEfectosJinx(efectos, Modifier.matchParentSize())
+    }
+}
+
+/**
+ * Capa de "glitch" del Modo Jinx: líneas/escáner que se desplazan y parpadean con el
+ * acento neón, para dar el aire Arcane sin tapar lo que hay debajo.
+ */
+@Composable
+private fun GlitchJinx(acento: Color, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "glitch")
+    val desplazamiento by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+        label = "scan",
+    )
+    val parpadeo by t.animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.16f,
+        animationSpec = infiniteRepeatable(
+            tween(120, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "flicker",
+    )
+    Canvas(modifier) {
+        // Barra de escaneo que baja.
+        val yBarra = size.height * desplazamiento
+        drawRect(
+            color = acento.copy(alpha = 0.08f),
+            topLeft = Offset(0f, yBarra),
+            size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()),
+        )
+        // Líneas horizontales finas (scanlines) parpadeantes.
+        val paso = 4.dp.toPx()
+        var y = 0f
+        while (y < size.height) {
+            drawRect(
+                color = Color.Black.copy(alpha = parpadeo * 0.5f),
+                topLeft = Offset(0f, y),
+                size = androidx.compose.ui.geometry.Size(size.width, 1f),
+            )
+            y += paso
+        }
+        // Dos franjas de color desplazadas (RGB-split sutil) arriba y abajo.
+        drawRect(
+            color = Color(0xFF00E5FF).copy(alpha = parpadeo),
+            topLeft = Offset(0f, size.height * (0.2f + desplazamiento * 0.05f)),
+            size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()),
+        )
+        drawRect(
+            color = Color(0xFFFF2D95).copy(alpha = parpadeo),
+            topLeft = Offset(0f, size.height * (0.7f - desplazamiento * 0.05f)),
+            size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()),
+        )
     }
 }
 
 
-/** La portada con su halo. El tamaño lo decide quien la coloca, vía [modifier]. */
+/** Segundos que tarda el disco en dar una vuelta al reproducir. */
+private const val SEG_POR_VUELTA = 10f
+
+/** Segundos que avanza/retrocede por cada vuelta completa al hacer scratch. */
+private const val SCRUB_SEG_POR_VUELTA = 45f
+
+/**
+ * La portada como un VINILO que gira (etiqueta = portada), con surcos y su brazo.
+ *
+ * El disco gira mientras suena y se detiene en pausa. Para buscar se ARRASTRA el
+ * disco girándolo con el dedo, como en una mesa de DJ: el brazo solo lo sigue
+ * (aguja del borde al centro según el avance).
+ */
 @Composable
 private fun Caratula(
     song: Song,
@@ -335,55 +515,237 @@ private fun Caratula(
     artModel: Any,
     acento: Color,
     modifier: Modifier = Modifier,
-    // Cuánto de la caja ocupa la portada. El resto es el margen donde se ve el
-    // halo; en horizontal se aprieta porque el alto es el recurso escaso.
-    proporcion: Float = 0.88f,
+    // Cuánto de la caja ocupa el disco. El resto es el margen donde se ve el halo.
+    proporcion: Float = 0.9f,
+    // Multiplicador de velocidad de giro (Modo Jinx lo acelera).
+    velocidad: Float = 1f,
+    scrub: ScrubController,
     onNext: (() -> Unit)? = null,
     onPrevious: (() -> Unit)? = null,
+    onSeek: ((Long) -> Unit)? = null,
 ) {
-    val artModifier = Modifier.fillMaxSize(proporcion).clip(RoundedCornerShape(22.dp))
-    // Deslizar sobre la portada cambia de pista. Va solo aquí y no en toda la
-    // pantalla para no pelearse con la barra de progreso ni con el arrastre
-    // vertical que cierra el reproductor.
-    val umbral = with(LocalDensity.current) { 72.dp.toPx() }
-    val gesto = if (onNext == null && onPrevious == null) Modifier else Modifier.pointerInput(Unit) {
-        var recorrido = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { recorrido = 0f },
-            onDragCancel = { recorrido = 0f },
-            onDragEnd = {
-                when {
-                    recorrido <= -umbral -> onNext?.invoke()
-                    recorrido >= umbral -> onPrevious?.invoke()
-                }
-                recorrido = 0f
-            },
-        ) { _, delta -> recorrido += delta }
+    val angulo = remember { Animatable(0f) }
+    LaunchedEffect(state.isPlaying, velocidad) {
+        if (state.isPlaying) {
+            val vueltas = 100_000f
+            angulo.animateTo(
+                targetValue = angulo.value + 360f * vueltas,
+                animationSpec = tween(
+                    durationMillis = (vueltas * SEG_POR_VUELTA * 1000 / velocidad).toInt(),
+                    easing = LinearEasing,
+                ),
+            )
+        }
     }
+
+    val duracion = state.durationMs.coerceAtLeast(1L)
+    // Offset de giro manual del disco. PERSISTE entre arrastres: al soltar, el disco
+    // se queda donde lo dejaste (no vuelve a su sitio), que es lo natural del vinilo.
+    var gradosScratch by remember { mutableStateOf(0f) }
+    // La fracción mostrada (brazo del disco) sale del scrub compartido si alguien
+    // está buscando (disco o barra), si no, de la posición real de la canción.
+    val fraccion = scrub.fraccion ?: (state.positionMs.toFloat() / duracion).coerceIn(0f, 1f)
+    // Lectura siempre fresca para arrancar el scratch desde donde va la canción.
+    val fraccionActual by rememberUpdatedState((state.positionMs.toFloat() / duracion).coerceIn(0f, 1f))
+    val puedeBuscar = onSeek != null && state.currentStation == null && state.durationMs > 0
+
+    // Arrastrar/girar el disco = buscar (scratch de DJ). Escribe en el scrub
+    // compartido para que la barra de abajo se mueva en vivo a donde va a caer.
+    val discoGesto = if (!puedeBuscar) Modifier else Modifier.pointerInput(Unit) {
+        val centro = Offset(size.width / 2f, size.height / 2f)
+        fun anguloDe(p: Offset): Float =
+            Math.toDegrees(atan2((p.y - centro.y).toDouble(), (p.x - centro.x).toDouble())).toFloat()
+        var previo = 0f
+        var acumulado = 0f
+        var baseGrados = 0f
+        var baseMs = 0f
+        detectDragGestures(
+            onDragStart = { pos ->
+                baseMs = fraccionActual * duracion.toFloat()
+                baseGrados = gradosScratch     // continúa desde donde quedó el disco
+                acumulado = 0f
+                previo = anguloDe(pos)
+                scrub.fraccion = fraccionActual
+            },
+            onDragEnd = {
+                val fr = scrub.fraccion ?: fraccionActual
+                onSeek?.invoke((fr * duracion.toFloat()).toLong())
+                scrub.fraccion = null
+                // gradosScratch NO se resetea: el disco se queda donde lo soltaste.
+            },
+            onDragCancel = {
+                scrub.fraccion = null
+                gradosScratch = baseGrados     // cancelado: vuelve a como estaba
+            },
+        ) { cambio, _ ->
+            val a = anguloDe(cambio.position)
+            var d = a - previo
+            if (d > 180f) d -= 360f
+            if (d < -180f) d += 360f
+            previo = a
+            acumulado += d
+            gradosScratch = baseGrados + acumulado
+            val nuevoMs = (baseMs + (acumulado / 360f) * SCRUB_SEG_POR_VUELTA * 1000f)
+                .coerceIn(0f, duracion.toFloat())
+            scrub.fraccion = (nuevoMs / duracion.toFloat()).coerceIn(0f, 1f)
+            cambio.consume()
+        }
+    }
+
     Box(
-        modifier = modifier.then(gesto),
+        modifier = modifier.then(discoGesto),
         contentAlignment = Alignment.Center,
     ) {
-        // Halo del color de la portada: da profundidad sin desenfocarla entera.
+        // Halo del color de la portada: da profundidad.
         Box(
             Modifier.fillMaxSize().background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        acento.copy(alpha = 0.30f),
-                        Color.Transparent,
-                    ),
-                )
+                Brush.radialGradient(listOf(acento.copy(alpha = 0.30f), Color.Transparent))
             )
         )
-        if (state.currentStation != null) {
-            AsyncImage(
-                model = artModel,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = artModifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        // El disco: vinilo con surcos + la portada como etiqueta, girando juntos.
+        Box(
+            modifier = Modifier
+                .fillMaxSize(proporcion)
+                .aspectRatio(1f)
+                .clip(CircleShape)
+                .rotate(angulo.value + gradosScratch),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2f
+                drawCircle(Color(0xFF121212), radius = r)
+                drawCircle(Color.White.copy(alpha = 0.08f), radius = r * 0.98f, style = Stroke(1.5.dp.toPx()))
+                for (i in 1..14) {
+                    drawCircle(
+                        Color.White.copy(alpha = 0.04f),
+                        radius = r * (0.46f + i * 0.037f),
+                        style = Stroke(1f),
+                    )
+                }
+            }
+            // La etiqueta: la portada, en redondo.
+            if (state.currentStation != null) {
+                AsyncImage(
+                    model = artModel,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(0.44f).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+            } else {
+                AlbumArt(uri = song.uri, modifier = Modifier.fillMaxSize(0.44f).clip(CircleShape))
+            }
+            // Agujero central.
+            Box(Modifier.fillMaxSize(0.03f).clip(CircleShape).background(Color(0xFF0A0A0A)))
+        }
+        // El brazo: solo indicador, la aguja va del borde al centro según el avance.
+        Tonearm(
+            fraccion = fraccion,
+            acento = acento,
+            modifier = Modifier.fillMaxSize(proporcion).aspectRatio(1f),
+        )
+    }
+}
+
+/**
+ * Brazo del tocadiscos (solo indicador): la aguja se apoya cerca del borde al
+ * empezar y avanza hacia el centro conforme suena.
+ */
+@Composable
+private fun Tonearm(fraccion: Float, acento: Color, modifier: Modifier) {
+    val fr = fraccion.coerceIn(0f, 1f)
+    val cosB = cos(Math.toRadians(-38.0)).toFloat()
+    val sinB = sin(Math.toRadians(-38.0)).toFloat()
+    Canvas(modifier) {
+        val radio = size.minDimension / 2f
+        val centro = Offset(size.width / 2f, size.height / 2f)
+        val rExterior = radio * 0.92f
+        val rInterior = radio * 0.46f
+        val rAguja = rExterior - (rExterior - rInterior) * fr
+        val aguja = Offset(centro.x + rAguja * cosB, centro.y + rAguja * sinB)
+        val pivote = Offset(size.width * 0.92f, size.height * 0.06f)
+        drawCircle(Color(0xFF3A3A3A), radius = radio * 0.07f, center = pivote)
+        drawLine(
+            color = Color(0xFFCFCFCF),
+            start = pivote,
+            end = aguja,
+            strokeWidth = 4.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawCircle(acento, radius = radio * 0.04f, center = aguja)
+    }
+}
+
+/** Lado B: la cola. Toca una canción para saltar a ella; la actual va marcada. */
+@Composable
+private fun ColaLadoB(
+    queue: List<Song>,
+    currentIndex: Int,
+    acento: Color,
+    onPlay: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF141414)),
+    ) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Text(
+                "LADO B · EN COLA",
+                fontSize = 10.sp,
+                letterSpacing = 1.3.sp,
+                color = Color.White.copy(alpha = 0.5f),
+                fontWeight = FontWeight.Medium,
             )
-        } else {
-            AlbumArt(uri = song.uri, modifier = artModifier)
+            Spacer(Modifier.height(10.dp))
+            if (queue.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("La cola está vacía.", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    itemsIndexed(queue, key = { _, s -> s.id }) { i, s ->
+                        val esActual = i == currentIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPlay(i) }
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    s.title,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (esActual) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (esActual) acento else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    s.artist,
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (!esActual) {
+                                IconButton(onClick = { onRemove(i) }, modifier = Modifier.size(32.dp)) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Quitar de la cola",
+                                        tint = Color.White.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -461,6 +823,7 @@ private fun InfoPista(
 private fun Progreso(
     state: PlayerUiState,
     paleta: VibyPalette,
+    scrub: ScrubController,
     onSeek: (Long) -> Unit,
 ) {
     if (state.currentStation != null) {
@@ -470,6 +833,7 @@ private fun Progreso(
             positionMs = state.positionMs,
             durationMs = state.durationMs,
             acento = paleta.acento,
+            scrub = scrub,
             onSeek = onSeek,
         )
     }
@@ -571,6 +935,7 @@ private fun ControlesSecundarios(
 private fun ProgresoYControles(
     state: PlayerUiState,
     paleta: VibyPalette,
+    scrub: ScrubController,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -578,7 +943,7 @@ private fun ProgresoYControles(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
 ) {
-    Progreso(state, paleta, onSeek)
+    Progreso(state, paleta, scrub, onSeek)
     Spacer(Modifier.height(12.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -607,14 +972,19 @@ private fun ProgresoYControles(
 }
 
 @Composable
-private fun SeekBar(positionMs: Long, durationMs: Long, acento: Color, onSeek: (Long) -> Unit) {
-    var scrubbing by remember { mutableStateOf(false) }
-    var scrubValue by remember { mutableStateOf(0f) }
+private fun SeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    acento: Color,
+    scrub: ScrubController,
+    onSeek: (Long) -> Unit,
+) {
     var anchoPx by remember { mutableStateOf(1f) }
 
     val duration = durationMs.coerceAtLeast(1L)
-    val fraccion = if (scrubbing) scrubValue
-    else (positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    // La fracción sale del scrub compartido (la pone esta barra O el disco al girar),
+    // si no, de la posición real. Así la barra se mueve en vivo también con el disco.
+    val fraccion = scrub.fraccion ?: (positionMs.toFloat() / duration).coerceIn(0f, 1f)
 
     Column(Modifier.fillMaxWidth()) {
         // Línea con punto, dibujada a mano: el Slider de Material trae su propio
@@ -627,16 +997,15 @@ private fun SeekBar(positionMs: Long, durationMs: Long, acento: Color, onSeek: (
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
-                            scrubbing = true
-                            scrubValue = (offset.x / anchoPx).coerceIn(0f, 1f)
+                            scrub.fraccion = (offset.x / anchoPx).coerceIn(0f, 1f)
                         },
                         onDragEnd = {
-                            onSeek((scrubValue * duration).toLong())
-                            scrubbing = false
+                            onSeek(((scrub.fraccion ?: 0f) * duration).toLong())
+                            scrub.fraccion = null
                         },
-                        onDragCancel = { scrubbing = false },
+                        onDragCancel = { scrub.fraccion = null },
                     ) { change, _ ->
-                        scrubValue = (change.position.x / anchoPx).coerceIn(0f, 1f)
+                        scrub.fraccion = (change.position.x / anchoPx).coerceIn(0f, 1f)
                     }
                 }
                 .pointerInput(Unit) {
@@ -671,7 +1040,7 @@ private fun SeekBar(positionMs: Long, durationMs: Long, acento: Color, onSeek: (
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            val shownPosition = if (scrubbing) (scrubValue * duration).toLong() else positionMs
+            val shownPosition = scrub.fraccion?.let { (it * duration).toLong() } ?: positionMs
             Text(
                 formatDuration(shownPosition),
                 style = MaterialTheme.typography.labelMedium,
@@ -706,6 +1075,88 @@ private fun LiveIndicator(acento: Color) {
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = acento,
+        )
+    }
+}
+
+/** Chip con la salida de audio actual; al tocarlo abre el selector del sistema. */
+@Composable
+private fun SalidaDeAudio() {
+    val contexto = LocalContext.current
+    val (icono, texto) = recordarSalida(contexto)
+    val abrible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .then(if (abrible) Modifier.clickable { abrirSelectorDeSalida(contexto) } else Modifier)
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icono,
+            contentDescription = "Salida de audio",
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            texto,
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // El nombre de unos audífonos puede ser largo: que no empuje el título.
+            modifier = Modifier.widthIn(max = 140.dp),
+        )
+    }
+}
+
+/** Igual que [salidaDeAudioActual] pero se recalcula al conectar/desconectar un dispositivo. */
+@Composable
+private fun recordarSalida(contexto: Context): Pair<ImageVector, String> {
+    val am = remember(contexto) { contexto.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    var pulso by remember { mutableStateOf(0) }
+    DisposableEffect(am) {
+        val cb = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) { pulso++ }
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) { pulso++ }
+        }
+        am.registerAudioDeviceCallback(cb, null)
+        onDispose { am.unregisterAudioDeviceCallback(cb) }
+    }
+    return remember(pulso) { salidaDeAudioActual(contexto) }
+}
+
+private fun salidaDeAudioActual(contexto: Context): Pair<ImageVector, String> {
+    val am = contexto.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    return runCatching {
+        val salidas = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        fun nombre(d: AudioDeviceInfo?, porDefecto: String): String =
+            d?.productName?.toString()?.trim()?.ifBlank { null } ?: porDefecto
+        val bt = salidas.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+        val cable = salidas.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        when {
+            am.isBluetoothA2dpOn && bt != null -> Icons.Rounded.Bluetooth to nombre(bt, "Bluetooth")
+            am.isBluetoothA2dpOn -> Icons.Rounded.Bluetooth to "Bluetooth"
+            cable != null -> Icons.Rounded.Headphones to "Audífonos"
+            else -> Icons.Rounded.Speaker to "Bocina"
+        }
+    }.getOrDefault(Icons.Rounded.Speaker to "Bocina")
+}
+
+private fun abrirSelectorDeSalida(contexto: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+    // No hay constante pública para este panel; va por nombre y no existe en todos
+    // los equipos, de ahí el runCatching.
+    runCatching {
+        contexto.startActivity(
+            Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
+                .putExtra("package_name", contexto.packageName)
         )
     }
 }
