@@ -27,14 +27,14 @@
 <p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
 
 <p align="center">
-  <img src="docs/marca/mockup.png" alt="Jinx en acción" width="100%">
+  <img src="docs/marca/mockup.webp" alt="Jinx en acción" width="100%">
 </p>
 
 <p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
 
 <table>
 <tr>
-<td width="50%"><img src="docs/marca/locutora.png" alt="Modo Jinx: la locutora"></td>
+<td width="50%"><img src="docs/marca/locutora.webp" alt="Modo Jinx: la locutora"></td>
 <td width="50%">
 
 ### ⚡ Jinx al micrófono
@@ -65,10 +65,10 @@ esa parte? Toca la línea y la canción salta ahí.
 - Se guardan en el teléfono: en el metro, en el avión, sin señal, siguen ahí.
 
 </td>
-<td width="50%"><img src="docs/marca/letras.png" alt="Letras sincronizadas"></td>
+<td width="50%"><img src="docs/marca/letras.webp" alt="Letras sincronizadas"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/marca/playlists-ia.png" alt="Playlists con IA"></td>
+<td width="50%"><img src="docs/marca/playlists-ia.webp" alt="Playlists con IA"></td>
 <td width="50%">
 
 ### ✨ Playlists que se arman solas
@@ -92,7 +92,7 @@ anuncios y cortes encima de la radio real. ¿Un clip que no te late? Sáltalo. �
 la señal? Entra una estación suplente sola.
 
 </td>
-<td width="50%"><img src="docs/marca/caiman-fm.png" alt="Radio Caimán FM"></td>
+<td width="50%"><img src="docs/marca/caiman-fm.webp" alt="Radio Caimán FM"></td>
 </tr>
 </table>
 
