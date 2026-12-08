@@ -57,7 +57,14 @@ import com.sweetcode.viby.ui.components.VibyTopBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AjustesScreen(onBack: () -> Unit, vm: AjustesViewModel = viewModel()) {
+fun AjustesScreen(
+    onBack: () -> Unit,
+    vm: AjustesViewModel = viewModel(),
+    version: String = "",
+    buscandoActualizacion: Boolean = false,
+    resultadoActualizacion: String? = null,
+    onBuscarActualizacion: () -> Unit = {},
+) {
     val soloWifi by vm.soloConWifi.collectAsStateWithLifecycle()
     val red by vm.red.collectAsStateWithLifecycle()
     val crossfade by vm.crossfade.collectAsStateWithLifecycle()
@@ -223,6 +230,24 @@ fun AjustesScreen(onBack: () -> Unit, vm: AjustesViewModel = viewModel()) {
                 secreto = false,
                 ayuda = "El ID de la voz que quieres para Jinx (en Voices → ⋯ → Copy voice ID).",
             )
+
+            // ---------------------------------------------------------- Versión
+            Titulo("Acerca de")
+            Text(
+                "Jinx $version",
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            OutlinedButton(onClick = onBuscarActualizacion, enabled = !buscandoActualizacion) {
+                if (buscandoActualizacion) {
+                    CircularProgressIndicator(Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (buscandoActualizacion) "Buscando…" else "Buscar actualizaciones")
+            }
+            resultadoActualizacion?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(24.dp))
         }
     }

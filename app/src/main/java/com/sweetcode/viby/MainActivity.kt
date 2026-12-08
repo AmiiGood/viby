@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -97,7 +99,10 @@ private fun VibyApp() {
     val playlistIAVm: PlaylistIAViewModel = viewModel()
     val nav = rememberNavController()
 
-    AvisoDeActualizacion()
+    // Se crea aquí (no dentro de un destino) para que el botón de Ajustes y el
+    // aviso compartan la misma búsqueda.
+    val updateVm: UpdateViewModel = viewModel()
+    AvisoDeActualizacion(updateVm)
 
     // Refresca la biblioteca cuando termina una descarga (estés en la pantalla que estés).
     val downloadsDone by DownloadProgress.completed.collectAsStateWithLifecycle()
@@ -240,7 +245,15 @@ private fun VibyApp() {
                 }
                 composable("search") { SearchScreen(vm) }
                 composable("ajustes") {
-                    AjustesScreen(onBack = { nav.popBackStack() }, vm = ajustesVm)
+                    val actualizacion by updateVm.state.collectAsStateWithLifecycle()
+                    AjustesScreen(
+                        onBack = { nav.popBackStack() },
+                        vm = ajustesVm,
+                        version = updateVm.versionInstalada,
+                        buscandoActualizacion = actualizacion.buscando,
+                        resultadoActualizacion = actualizacion.resultado,
+                        onBuscarActualizacion = { updateVm.buscar(forzar = true) },
+                    )
                 }
                 composable("favorites") {
                     val songs by vm.songs.collectAsStateWithLifecycle()
@@ -455,9 +468,12 @@ private fun RequestBatteryExemption() {
  * esté donde se esté, que es cuando de verdad se ve.
  */
 @Composable
-private fun AvisoDeActualizacion() {
-    val vm: UpdateViewModel = viewModel()
+private fun AvisoDeActualizacion(vm: UpdateViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
+    // Con la música sonando la app no se cierra nunca del todo, así que mirar solo
+    // al arrancar no bastaba: se vuelve a mirar cada vez que regresas a ella (el
+    // repositorio limita a una consulta por hora).
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.buscar() }
     val context = LocalContext.current
 
     val ajustes = rememberLauncherForActivityResult(

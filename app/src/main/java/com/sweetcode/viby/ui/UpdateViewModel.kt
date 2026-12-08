@@ -25,6 +25,10 @@ data class UpdateUiState(
     val lanzar: Intent? = null,
     /** Cierto cuando lo que se lanza son los ajustes de permiso, no el instalador. */
     val esPermiso: Boolean = false,
+    /** Buscando a mano (botón de Ajustes). */
+    val buscando: Boolean = false,
+    /** Resultado de la búsqueda a mano cuando no hay nada nuevo. */
+    val resultado: String? = null,
 )
 
 class UpdateViewModel(app: Application) : AndroidViewModel(app) {
@@ -36,16 +40,28 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
 
     val versionInstalada: String get() = repo.versionInstalada()
 
-    init {
-        buscar()
-    }
+    // La búsqueda automática la lanza la pantalla cada vez que la app vuelve a
+    // primer plano (también al abrirla), no solo al crearse este ViewModel.
 
     fun buscar(forzar: Boolean = false) {
         // La comprobación automática respeta el modo offline / "solo con WiFi". Si
         // el usuario la pide a mano (forzar), se hace igual.
         if (!forzar && !Conectividad.puedeRedPesada()) return
+        if (_state.value.buscando) return
         viewModelScope.launch {
-            repo.buscar(forzar)?.let { act -> _state.update { it.copy(disponible = act) } }
+            if (forzar) _state.update { it.copy(buscando = true, resultado = null) }
+            val act = repo.buscar(forzar)
+            _state.update {
+                it.copy(
+                    disponible = act ?: it.disponible,
+                    buscando = false,
+                    resultado = when {
+                        !forzar || act != null -> it.resultado
+                        !Conectividad.red.value.conectado -> "Sin conexión: no se pudo revisar."
+                        else -> "Tienes la versión más reciente (${repo.versionInstalada()})."
+                    },
+                )
+            }
         }
     }
 

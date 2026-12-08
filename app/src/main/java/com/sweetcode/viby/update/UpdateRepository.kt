@@ -17,8 +17,12 @@ import java.util.concurrent.TimeUnit
 /** De dónde salen las versiones. */
 private const val REPO = "AmiiGood/viby"
 
-/** No se consulta en cada arranque: una vez al día basta para una app así. */
-private val CADA = TimeUnit.DAYS.toMillis(1)
+/**
+ * Cada cuánto se vuelve a mirar. Era una vez al día, y si salían dos versiones el
+ * mismo día la segunda no se avisaba hasta el siguiente. La API de GitHub sin
+ * cuenta deja 60 consultas por hora: con esto sobra.
+ */
+private val CADA = TimeUnit.HOURS.toMillis(1)
 
 /** Al decir "ahora no", se calla unos días en vez de para siempre. */
 private val POSPUESTA = TimeUnit.DAYS.toMillis(3)
