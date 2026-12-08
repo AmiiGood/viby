@@ -26,3 +26,6 @@ local.properties
 
 # Wake word personal de Picovoice (no compartir)
 *.ppn
+
+# Caché del compilador de Kotlin (se regenera al compilar)
+.kotlin/
