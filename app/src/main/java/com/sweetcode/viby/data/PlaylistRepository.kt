@@ -43,6 +43,7 @@ class PlaylistRepository(private val context: Context) {
                             },
                             m3u = o.optString("m3u").takeIf { it.isNotBlank() },
                             creada = o.optLong("creada"),
+                            pedidoIA = o.optString("pedidoIA").takeIf { it.isNotBlank() },
                         )
                     )
                 }
@@ -63,6 +64,7 @@ class PlaylistRepository(private val context: Context) {
                         put("canciones", JSONArray(p.canciones))
                         put("m3u", p.m3u ?: "")
                         put("creada", p.creada)
+                        put("pedidoIA", p.pedidoIA ?: "")
                     }
                 )
             }

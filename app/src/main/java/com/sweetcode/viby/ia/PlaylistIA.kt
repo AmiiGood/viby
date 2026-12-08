@@ -23,7 +23,16 @@ data class PlaylistPropuesta(
  */
 object PlaylistIA {
 
-    suspend fun proponer(pedido: String, cantidad: Int, biblioteca: List<Song>): PlaylistPropuesta {
+    /**
+     * @param yaEnLista para "Agregar más": las canciones que la lista ya tiene, para que
+     * Claude siga en la misma línea sin repetirlas.
+     */
+    suspend fun proponer(
+        pedido: String,
+        cantidad: Int,
+        biblioteca: List<Song>,
+        yaEnLista: List<Song> = emptyList(),
+    ): PlaylistPropuesta {
         // Una muestra de artistas que ya tienes: con eso Claude puede acertar mejor el
         // gusto cuando el pedido es vago ("algo para correr"), sin mandar toda la lista.
         val artistas = biblioteca.asSequence()
@@ -39,7 +48,11 @@ object PlaylistIA {
             append("Fecha de hoy: ").append(hoy).append('\n')
             append("Pedido: ").append(pedido.trim()).append('\n')
             append("Número de canciones: ").append(cantidad).append('\n')
-            if (artistas.isNotBlank()) {
+            if (yaEnLista.isNotEmpty()) {
+                append("Es para AGREGAR a una playlist que ya existe. Ya tiene estas canciones; ")
+                append("no repitas ninguna y propone otras que encajen en la misma línea:\n")
+                yaEnLista.take(80).forEach { append("- ").append(it.title).append(" — ").append(it.artist).append('\n') }
+            } else if (artistas.isNotBlank()) {
                 append("Artistas que más escucha (solo como pista de gusto, no te limites a ellos): ")
                 append(artistas).append('\n')
             }
@@ -55,6 +68,8 @@ object PlaylistIA {
             if (t.isBlank() || a.isBlank()) null
             else PropuestaIA(t, a, c.optInt("anio", 0).takeIf { it in 1900..2100 })
         }.distinctBy { clave(it.artista, it.titulo) }
+            // Por si Claude repite alguna de la lista a pesar de la instrucción.
+            .filterNot { p -> yaEnLista.any { coincide(it, p.artista, p.titulo) } }
         if (canciones.isEmpty()) throw ErrorIA("Claude no propuso canciones. Prueba a pedirlo de otra forma.")
         return PlaylistPropuesta(
             nombre = json.optString("nombre").trim().ifBlank { pedido.trim().take(40) },
@@ -77,6 +92,17 @@ object PlaylistIA {
         if (inicio < 0 || fin <= inicio) return null
         val json = runCatching { JSONObject(texto.substring(inicio, fin + 1)) }.getOrNull() ?: return null
         return json.takeIf { (it.optJSONArray("canciones")?.length() ?: 0) > 0 }
+    }
+
+    /**
+     * Ordena [actual] según [orden] (lo que propuso Claude). Lo que no está en el
+     * orden (lo que añadiste tú a mano) se queda al final, en el orden que tenía.
+     */
+    fun reordenar(actual: List<String>, orden: List<String>): List<String> {
+        val presentes = actual.toSet()
+        val enOrden = orden.filter { it in presentes }.distinct()
+        val conOrden = enOrden.toSet()
+        return enOrden + actual.filter { it !in conOrden }
     }
 
     // ------------------------------------------------------------ coincidencias
@@ -201,6 +227,27 @@ class PendientesIA(context: Context) {
         }
     }
 
+    /** Cuántas canciones siguen bajando para cada lista. */
+    fun porLista(): Map<String, Int> = todos().groupingBy { it.lista }.eachCount()
+
+    /**
+     * El orden que propuso Claude para una lista: ids de canciones y, para lo que
+     * aún baja, su URL. Al llegar cada descarga ocupa su lugar en vez de ir al final.
+     */
+    fun orden(lista: String): List<String>? {
+        val crudo = prefs.getString(K_ORDEN + lista, null) ?: return null
+        val arr = runCatching { JSONArray(crudo) }.getOrNull() ?: return null
+        return (0 until arr.length()).map { arr.optString(it) }
+    }
+
+    fun guardarOrden(lista: String, orden: List<String>) {
+        prefs.edit().putString(K_ORDEN + lista, JSONArray(orden).toString()).apply()
+    }
+
+    fun borrarOrden(lista: String) {
+        prefs.edit().remove(K_ORDEN + lista).apply()
+    }
+
     fun guardar(todos: List<PendienteIA>) {
         val arr = JSONArray()
         todos.forEach {
@@ -214,11 +261,17 @@ class PendientesIA(context: Context) {
             )
         }
         prefs.edit().putString(K, arr.toString()).apply()
+        _cambios.value++
     }
 
     fun anadir(nuevos: List<PendienteIA>) = guardar(todos() + nuevos)
 
-    private companion object {
-        const val K = "pendientes"
+    companion object {
+        private const val K = "pendientes"
+        private const val K_ORDEN = "orden_"
+
+        private val _cambios = kotlinx.coroutines.flow.MutableStateFlow(0)
+        /** Sube cada vez que cambian los pendientes (para refrescar los contadores). */
+        val cambios: kotlinx.coroutines.flow.StateFlow<Int> = _cambios
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Shuffle
@@ -86,6 +87,9 @@ fun PlaylistScreen(
     onPortada: (Uri) -> Unit,
     onQuitar: (String) -> Unit,
     onBorrar: () -> Unit,
+    /** Canciones que la IA metió a esta lista y aún se están descargando. */
+    descargando: Int = 0,
+    onMasConIA: (() -> Unit)? = null,
 ) {
     var editando by remember { mutableStateOf(false) }
     var confirmandoBorrado by remember { mutableStateOf(false) }
@@ -124,6 +128,8 @@ fun PlaylistScreen(
                     acento = paleta.acento,
                     onPlay = { if (canciones.isNotEmpty()) onPlay(canciones, 0) },
                     onShuffle = { if (canciones.isNotEmpty()) onShuffle(canciones) },
+                    descargando = descargando,
+                    onMasConIA = onMasConIA,
                 )
             }
             if (canciones.isEmpty()) {
@@ -185,6 +191,8 @@ private fun Cabecera(
     acento: Color,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    descargando: Int,
+    onMasConIA: (() -> Unit)?,
 ) {
     Box(
         Modifier
@@ -221,6 +229,23 @@ private fun Cabecera(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (descargando > 0) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = acento,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (descargando == 1) "1 canción descargándose…"
+                        else "$descargando canciones descargándose…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
@@ -236,6 +261,18 @@ private fun Cabecera(
                     Icon(Icons.Rounded.Shuffle, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Aleatorio")
+                }
+            }
+            if (onMasConIA != null) {
+                Spacer(Modifier.height(4.dp))
+                androidx.compose.material3.TextButton(onClick = onMasConIA) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Agregar más con IA")
                 }
             }
         }

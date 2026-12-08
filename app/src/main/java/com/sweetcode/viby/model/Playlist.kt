@@ -13,4 +13,6 @@ data class Playlist(
     /** Nombre del .m3u con el que se exportó, para poder rehacerlo o borrarlo. */
     val m3u: String? = null,
     val creada: Long = System.currentTimeMillis(),
+    /** Lo que se le pidió a Claude si la armó la IA (para "Agregar más con IA"). */
+    val pedidoIA: String? = null,
 )

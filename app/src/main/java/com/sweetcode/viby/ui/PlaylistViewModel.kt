@@ -30,6 +30,10 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
     private val m3u = M3uExporter(app)
     private val pendientesIA = PendientesIA(app)
 
+    private val _bajando = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** Canciones de playlists IA que todavía se están descargando, por lista. */
+    val bajando: StateFlow<Map<String, Int>> = _bajando.asStateFlow()
+
     /** Ya se leyeron las listas del disco (antes de eso no se sabe si una existe). */
     private var cargadas = false
 
@@ -37,6 +41,9 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
     val listas: StateFlow<List<Playlist>> = _listas.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            PendientesIA.cambios.collect { _bajando.value = pendientesIA.porLista() }
+        }
         viewModelScope.launch {
             val guardadas = repo.cargar()
             // Leer el fichero tarda un momento. Si en ese hueco ya se creó algo,
@@ -123,20 +130,52 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
         val estados = DownloadProgress.states.value
         val ahora = System.currentTimeMillis()
         val quedan = mutableListOf<PendienteIA>()
-        val listos = LinkedHashMap<String, MutableList<String>>()
+        // Por lista: URL de la descarga → id de la canción que salió de ella.
+        val listos = LinkedHashMap<String, MutableMap<String, String>>()
         for (p in pendientes) {
             if (_listas.value.none { it.id == p.lista }) continue // borraste la lista
             val encontrada = DownloadRepository.documentoDe(getApplication(), p.url)?.takeIf { it in porId }
                 ?: songs.firstOrNull { PlaylistIA.coincide(it, p.artista, p.titulo) }?.id
             when {
-                encontrada != null -> listos.getOrPut(p.lista) { mutableListOf() } += encontrada
+                encontrada != null -> listos.getOrPut(p.lista) { mutableMapOf() }[p.url] = encontrada
                 estados[p.url] is DownloadStatus.Error -> Unit // no se pudo bajar: se olvida
                 ahora - p.creado > CADUCIDAD_PENDIENTE_MS -> Unit
                 else -> quedan += p
             }
         }
         if (quedan.size != pendientes.size) pendientesIA.guardar(quedan)
-        listos.forEach { (lista, ids) -> anadir(lista, ids) }
+        val siguenBajando = quedan.map { it.lista }.toSet()
+        listos.forEach { (lista, porUrl) ->
+            // Cada canción entra en el lugar que le dio Claude, no al final.
+            val orden = pendientesIA.orden(lista)?.map { porUrl[it] ?: it }
+            aplicar(lista) { listas ->
+                listas.map { l ->
+                    if (l.id != lista) return@map l
+                    val conNuevas = l.canciones + porUrl.values.filter { it !in l.canciones }
+                    l.copy(canciones = if (orden != null) PlaylistIA.reordenar(conNuevas, orden) else conNuevas)
+                }
+            }
+            if (orden != null) {
+                if (lista in siguenBajando) pendientesIA.guardarOrden(lista, orden)
+                else pendientesIA.borrarOrden(lista)
+            }
+        }
+        _bajando.value = pendientesIA.porLista()
+    }
+
+    /** Lista creada por la IA: guarda también lo que se pidió (para "Agregar más"). */
+    fun crearIA(nombre: String, descripcion: String, pedido: String, canciones: List<String>): String {
+        val id = repo.nuevoId()
+        aplicar(id) {
+            it + Playlist(
+                id = id,
+                nombre = nombre.trim(),
+                descripcion = descripcion.trim(),
+                canciones = canciones,
+                pedidoIA = pedido.trim().takeIf { p -> p.isNotBlank() },
+            )
+        }
+        return id
     }
 
     fun quitar(id: String, songId: String) = aplicar(id) { listas ->

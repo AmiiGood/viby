@@ -114,6 +114,7 @@ private fun VibyApp() {
     val biblioteca by vm.songs.collectAsStateWithLifecycle()
     val listasGuardadas by listasVm.listas.collectAsStateWithLifecycle()
     LaunchedEffect(biblioteca, listasGuardadas.size) { listasVm.reconciliarIA(biblioteca) }
+    val bajandoIA by listasVm.bajando.collectAsStateWithLifecycle()
 
     val state by vm.uiState.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
@@ -224,20 +225,42 @@ private fun VibyApp() {
                         onOpenFavorites = { nav.navigate("favorites") },
                         onOpenAjustes = { nav.navigate("ajustes") },
                         listasVm = listasVm,
-                        onOpenPlaylistIA = { nav.navigate("playlist-ia") },
+                        onOpenPlaylistIA = {
+                            playlistIAVm.reiniciar()
+                            nav.navigate("playlist-ia")
+                        },
                     )
                 }
-                composable("playlist-ia") {
+                composable(
+                    "playlist-ia?lista={lista}",
+                    arguments = listOf(
+                        androidx.navigation.navArgument("lista") {
+                            type = androidx.navigation.NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
+                    ),
+                ) { entry ->
+                    // Con ?lista=<id>: "Agregar más con IA" a esa lista. Se pide una sola
+                    // vez por entrada (no al girar la pantalla ni al recomponer).
+                    val extenderId = entry.arguments?.getString("lista")?.takeIf { it.isNotBlank() }
+                    var pedido by rememberSaveable { mutableStateOf(false) }
+                    LaunchedEffect(extenderId) {
+                        if (extenderId == null || pedido) return@LaunchedEffect
+                        val lista = listasVm.listas.value.firstOrNull { it.id == extenderId } ?: return@LaunchedEffect
+                        pedido = true
+                        playlistIAVm.extender(lista, biblioteca)
+                    }
                     PlaylistIAScreen(
                         vm = playlistIAVm,
                         biblioteca = biblioteca,
-                        onCrearLista = { nombre, descripcion, ids ->
-                            listasVm.crear(nombre, ids).also { id ->
-                                if (descripcion.isNotBlank()) listasVm.renombrar(id, nombre, descripcion)
-                            }
+                        onCrearLista = { nombre, descripcion, pedidoIA, ids ->
+                            listasVm.crearIA(nombre, descripcion, pedidoIA, ids)
                         },
+                        onAgregarALista = { id, ids -> listasVm.anadir(id, ids) },
                         onAbrirLista = { id ->
-                            nav.navigate("playlist/$id") { popUpTo("playlist-ia") { inclusive = true } }
+                            if (extenderId == id) nav.popBackStack()
+                            else nav.navigate("playlist/$id") { popUpTo("playlist-ia?lista={lista}") { inclusive = true } }
                         },
                         onAbrirAjustes = { nav.navigate("ajustes") },
                         onBack = { nav.popBackStack() },
@@ -336,6 +359,11 @@ private fun VibyApp() {
                             onPortada = { uri -> listasVm.cambiarPortada(id, uri) },
                             onQuitar = { songId -> listasVm.quitar(id, songId) },
                             onBorrar = { listasVm.borrar(id); nav.popBackStack() },
+                            descargando = bajandoIA[id] ?: 0,
+                            onMasConIA = {
+                                playlistIAVm.reiniciar()
+                                nav.navigate("playlist-ia?lista=$id")
+                            },
                         )
                     }
                 }

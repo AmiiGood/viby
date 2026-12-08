@@ -74,7 +74,8 @@ private val CANTIDADES = listOf(15, 25, 40)
 fun PlaylistIAScreen(
     vm: PlaylistIAViewModel,
     biblioteca: List<Song>,
-    onCrearLista: (nombre: String, descripcion: String, ids: List<String>) -> String,
+    onCrearLista: (nombre: String, descripcion: String, pedido: String, ids: List<String>) -> String,
+    onAgregarALista: (listaId: String, ids: List<String>) -> Unit,
     onAbrirLista: (String) -> Unit,
     onAbrirAjustes: () -> Unit,
     onBack: () -> Unit,
@@ -86,7 +87,10 @@ fun PlaylistIAScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { VibyTopBar(title = "Playlist con IA", onBack = onBack) },
+        topBar = {
+            val agregando = (estado as? EstadoPlaylistIA.Propuesta)?.destino != null
+            VibyTopBar(title = if (agregando) "Agregar con IA" else "Playlist con IA", onBack = onBack)
+        },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val e = estado) {
@@ -181,8 +185,8 @@ fun PlaylistIAScreen(
                 is EstadoPlaylistIA.Propuesta -> Propuesta(
                     e,
                     onQuitar = vm::quitar,
-                    onCrear = { vm.crear(onCrearLista) },
-                    onOtra = vm::reiniciar,
+                    onCrear = { vm.crear(onCrearLista, onAgregarALista) },
+                    onOtra = { e.destino?.let { vm.extender(it, biblioteca) } ?: vm.reiniciar() },
                 )
 
                 is EstadoPlaylistIA.Buscando -> Centro {
@@ -217,7 +221,13 @@ fun PlaylistIAScreen(
                         modifier = Modifier.size(56.dp),
                     )
                     Spacer(Modifier.height(12.dp))
-                    Text("«${e.nombre}» lista", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (e.agregadas) "Listo, agregadas a «${e.nombre}»" else "«${e.nombre}» lista",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text("${e.tenias} ya estaban en tu biblioteca.")
                     if (e.descargando > 0) {
@@ -260,7 +270,8 @@ private fun Propuesta(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "${e.propuesta.canciones.size} canciones · ${e.tenias.size} ya las tienes · ${e.faltan} por descargar",
+                (if (e.destino != null) "Para agregar · " else "") +
+                    "${e.propuesta.canciones.size} canciones · ${e.tenias.size} ya las tienes · ${e.faltan} por descargar",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -303,13 +314,21 @@ private fun Propuesta(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedButton(onClick = onOtra, modifier = Modifier.weight(1f)) { Text("Pedir otra") }
+            OutlinedButton(onClick = onOtra, modifier = Modifier.weight(1f)) {
+                Text(if (e.destino != null) "Pedir otras" else "Pedir otra")
+            }
             Button(
                 onClick = onCrear,
                 enabled = e.propuesta.canciones.isNotEmpty(),
                 modifier = Modifier.weight(1f),
             ) {
-                Text(if (e.faltan > 0) "Crear y descargar" else "Crear playlist")
+                Text(
+                    when {
+                        e.destino != null -> "Agregar a la lista"
+                        e.faltan > 0 -> "Crear y descargar"
+                        else -> "Crear playlist"
+                    }
+                )
             }
         }
     }

@@ -14,6 +14,7 @@ import com.sweetcode.viby.ia.PendientesIA
 import com.sweetcode.viby.ia.PlaylistIA
 import com.sweetcode.viby.ia.PlaylistPropuesta
 import com.sweetcode.viby.ia.PropuestaIA
+import com.sweetcode.viby.model.Playlist
 import com.sweetcode.viby.model.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -31,6 +32,10 @@ sealed interface EstadoPlaylistIA {
     data class Propuesta(
         val propuesta: PlaylistPropuesta,
         val tenias: Map<Int, String>,
+        /** Lo que escribiste (se guarda con la lista para poder pedir más). */
+        val pedido: String = "",
+        /** Si es para agregar a una lista que ya existe: cuál y su orden actual. */
+        val destino: Playlist? = null,
     ) : EstadoPlaylistIA {
         val faltan: Int get() = propuesta.canciones.size - tenias.size
     }
@@ -43,6 +48,8 @@ sealed interface EstadoPlaylistIA {
         val tenias: Int,
         val descargando: Int,
         val sinEncontrar: List<String>,
+        /** Se agregaron a una lista que ya existía (no se creó una nueva). */
+        val agregadas: Boolean = false,
     ) : EstadoPlaylistIA
 
     data class Error(val mensaje: String, val propuesta: Propuesta? = null) : EstadoPlaylistIA
@@ -81,7 +88,43 @@ class PlaylistIAViewModel(app: Application) : AndroidViewModel(app) {
             _estado.value = EstadoPlaylistIA.Pensando
             _estado.value = try {
                 val propuesta = PlaylistIA.proponer(pedido, cantidad, biblioteca)
-                EstadoPlaylistIA.Propuesta(propuesta, coincidencias(propuesta.canciones, biblioteca))
+                EstadoPlaylistIA.Propuesta(propuesta, coincidencias(propuesta.canciones, biblioteca), pedido.trim())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ErrorIA) {
+                EstadoPlaylistIA.Error(e.message ?: "Algo falló con Claude.")
+            } catch (e: Exception) {
+                EstadoPlaylistIA.Error("Algo falló: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * "Agregar más con IA": pide a Claude [cantidad] canciones que sigan la línea de
+     * una lista que ya existe, sin repetir las que tiene.
+     */
+    fun extender(lista: Playlist, biblioteca: List<Song>, cantidad: Int = 10) {
+        if (trabajo?.isActive == true) return
+        if (!ClavesIA.hayClaude) {
+            _estado.value = EstadoPlaylistIA.Error("Pon tu API key de Claude en Ajustes para usar esto.")
+            return
+        }
+        if (!Conectividad.puedeRedPesada()) {
+            _estado.value = EstadoPlaylistIA.Error("Sin conexión (o estás con datos y activaste \"solo con WiFi\").")
+            return
+        }
+        val porId = biblioteca.associateBy { it.id }
+        val yaEnLista = lista.canciones.mapNotNull { porId[it] }
+        val pedido = lista.pedidoIA
+            ?: ("Más canciones que encajen con la playlist «${lista.nombre}»" +
+                lista.descripcion.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty())
+        trabajo = viewModelScope.launch {
+            _estado.value = EstadoPlaylistIA.Pensando
+            _estado.value = try {
+                val propuesta = PlaylistIA.proponer(pedido, cantidad, biblioteca, yaEnLista)
+                    .copy(nombre = lista.nombre, descripcion = lista.descripcion)
+                val tenias = coincidencias(propuesta.canciones, biblioteca.filter { it.id !in lista.canciones })
+                EstadoPlaylistIA.Propuesta(propuesta, tenias, pedido, destino = lista)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ErrorIA) {
@@ -103,17 +146,21 @@ class PlaylistIAViewModel(app: Application) : AndroidViewModel(app) {
                 else -> null
             }
         }.toMap()
-        _estado.value = EstadoPlaylistIA.Propuesta(p.propuesta.copy(canciones = canciones), tenias)
+        _estado.value = p.copy(propuesta = p.propuesta.copy(canciones = canciones), tenias = tenias)
     }
 
     /**
-     * Crea la lista con lo que ya tienes y manda a descargar lo demás; las descargas
-     * se van sumando a la lista conforme terminan ([PlaylistViewModel.reconciliarIA]).
+     * Crea la lista (o agrega a la que ya existe) con lo que ya tienes y manda a
+     * descargar lo demás. Las descargas entran solas al terminar y en el lugar que
+     * les dio Claude ([PlaylistViewModel.reconciliarIA]).
      */
-    fun crear(crearLista: (nombre: String, descripcion: String, ids: List<String>) -> String) {
+    fun crear(
+        crearLista: (nombre: String, descripcion: String, pedido: String, ids: List<String>) -> String,
+        agregarALista: (listaId: String, ids: List<String>) -> Unit,
+    ) {
         val p = _estado.value as? EstadoPlaylistIA.Propuesta ?: return
         if (trabajo?.isActive == true) return
-        val faltan = p.propuesta.canciones.filterIndexed { i, _ -> i !in p.tenias }
+        val faltan = p.propuesta.canciones.indices.filter { it !in p.tenias }
         if (faltan.isNotEmpty()) {
             val problema = when {
                 musica.savedFolderUri() == null -> "Primero elige tu carpeta de música: ahí se guardan las descargas."
@@ -127,29 +174,45 @@ class PlaylistIAViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val ids = p.propuesta.canciones.indices.mapNotNull { p.tenias[it] }
-        val listaId = crearLista(p.propuesta.nombre, p.propuesta.descripcion, ids)
+        val destino = p.destino
+        val listaId = if (destino != null) {
+            agregarALista(destino.id, ids)
+            destino.id
+        } else {
+            crearLista(p.propuesta.nombre, p.propuesta.descripcion, p.pedido, ids)
+        }
         trabajo = viewModelScope.launch {
             val sinEncontrar = mutableListOf<String>()
-            var descargando = 0
-            faltan.forEachIndexed { i, c ->
-                _estado.value = EstadoPlaylistIA.Buscando(i, faltan.size, "${c.titulo} · ${c.artista}")
+            // Lugar de cada propuesta: su id si ya la tenías, o la URL de su descarga.
+            val lugares = arrayOfNulls<String>(p.propuesta.canciones.size)
+            p.tenias.forEach { (i, id) -> lugares[i] = id }
+            val encontradas = mutableListOf<Pair<PendienteIA, com.sweetcode.viby.download.SearchResult>>()
+            faltan.forEachIndexed { n, i ->
+                val c = p.propuesta.canciones[i]
+                _estado.value = EstadoPlaylistIA.Buscando(n, faltan.size, "${c.titulo} · ${c.artista}")
                 val r = runCatching { descargas.buscarCancion(c.artista, c.titulo) }.getOrNull()
                 if (r == null) {
                     sinEncontrar += "${c.titulo} · ${c.artista}"
                 } else {
-                    // Se apunta antes de encolar, para que nunca termine una descarga
-                    // sin que se sepa a qué lista va.
-                    pendientes.anadir(listOf(PendienteIA(listaId, r.url, c.titulo, c.artista)))
-                    DownloadService.enqueue(getApplication(), r)
-                    descargando++
+                    lugares[i] = r.url
+                    encontradas += PendienteIA(listaId, r.url, c.titulo, c.artista) to r
                 }
+            }
+            if (encontradas.isNotEmpty()) {
+                // Primero el orden y los pendientes; después las descargas: así ninguna
+                // termina sin que se sepa a qué lista y a qué lugar va.
+                val previo = destino?.let { pendientes.orden(it.id) ?: it.canciones }.orEmpty()
+                pendientes.guardarOrden(listaId, previo + lugares.filterNotNull())
+                pendientes.anadir(encontradas.map { it.first })
+                encontradas.forEach { DownloadService.enqueue(getApplication(), it.second) }
             }
             _estado.value = EstadoPlaylistIA.Lista(
                 listaId = listaId,
                 nombre = p.propuesta.nombre,
                 tenias = ids.size,
-                descargando = descargando,
+                descargando = encontradas.size,
                 sinEncontrar = sinEncontrar,
+                agregadas = destino != null,
             )
         }
     }
