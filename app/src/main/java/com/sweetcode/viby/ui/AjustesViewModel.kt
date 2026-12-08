@@ -32,6 +32,23 @@ import kotlinx.coroutines.launch
  */
 class AjustesViewModel(app: Application) : AndroidViewModel(app) {
 
+    // Historial de escucha (para el futuro Jinx Wrapped): solo en el teléfono.
+    private val historial = com.sweetcode.viby.data.Historial(app)
+    private val _escuchadas = MutableStateFlow(0)
+    val escuchadas: StateFlow<Int> = _escuchadas.asStateFlow()
+
+    fun contarHistorial() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { _escuchadas.value = historial.cuantas() }
+    }
+
+    fun borrarHistorial() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            historial.borrarTodo()
+            _escuchadas.value = 0
+        }
+    }
+
+
     init { Conectividad.init(app) }
 
     val red: StateFlow<EstadoRed> = Conectividad.red

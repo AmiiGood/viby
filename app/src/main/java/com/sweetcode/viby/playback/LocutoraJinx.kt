@@ -79,6 +79,42 @@ class LocutoraJinx(
                 }
             }
         }
+        scope.launch { Jinx.peticiones.collect { aPeticion() } }
+    }
+
+    /**
+     * Jinx a petición (doble toque al rayo): habla ya de lo que está sonando, con el
+     * modo encendido o apagado. Mientras piensa, la burbuja enseña «…».
+     */
+    private fun aPeticion() {
+        if (hablando || hablaJob?.isActive == true) return
+        val item = a.currentMediaItem ?: return
+        val pista = item.pista()
+        hablaJob = scope.launch {
+            if (!esLocal(item) || pista == null) {
+                // La radio ya tiene a sus locutores: Jinx solo lo dice por escrito.
+                Jinx.decir("En la radio mandan los locutores de Caimán FM. Yo hablo con tu música.")
+                try { delay(4_000) } finally { Jinx.decir(null) }
+                return@launch
+            }
+            val id = item.mediaId
+            Jinx.decir(PENSANDO)
+            val p = try {
+                val texto = voz.fraseAhora(pista)
+                voz.sintetizar(texto)?.let { Preparado(id, texto, it) }
+            } finally {
+                if (Jinx.diciendo.value == PENSANDO) Jinx.decir(null)
+            } ?: return@launch
+            if (a.currentMediaItem?.mediaId != id) return@launch
+            var espera = 0L
+            while (crossfade.fundiendo && espera < FUNDIDO_MAX_MS) {
+                delay(100)
+                espera += 100
+            }
+            // Ya habló: que la siguiente intervención por turno tarde lo normal.
+            contador = 0
+            decir(p)
+        }
     }
 
     private fun alCambiar(item: MediaItem?, reason: Int) {
@@ -244,6 +280,8 @@ class LocutoraJinx(
     }
 
     private companion object {
+        /** Lo que enseña la burbuja mientras Jinx prepara la frase. */
+        const val PENSANDO = "…"
         /** Volumen de la música mientras habla Jinx. */
         const val VOLUMEN_DEBAJO = 0.25f
         const val BAJADA_MS = 350L

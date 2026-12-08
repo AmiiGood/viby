@@ -53,6 +53,7 @@ class PlaybackService : MediaSessionService() {
     private var crossfade: CrossfadeEngine? = null
     private var caiman: CaimanEngine? = null
     private var locutora: LocutoraJinx? = null
+    private var historial: HistorialEscucha? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -110,6 +111,8 @@ class PlaybackService : MediaSessionService() {
             fundido.locutoraOcupada = { voz.hablando }
             voz.iniciar()
         }
+        // Lo que escuchas, apuntado en el teléfono para el futuro Jinx Wrapped.
+        historial = HistorialEscucha(applicationContext, player).also { it.iniciar() }
     }
 
     /**
@@ -348,6 +351,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        historial?.liberar()
         caiman?.liberar()
         locutora?.liberar()
         crossfade?.liberar()

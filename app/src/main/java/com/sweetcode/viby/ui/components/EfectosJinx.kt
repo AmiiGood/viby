@@ -42,8 +42,9 @@ import androidx.compose.ui.unit.dp
 import com.sweetcode.viby.data.FrecuenciaJinx
 
 /**
- * El rayo del Modo Jinx. Tocar enciende/apaga a la locutora; mantener presionado
- * abre el menú para elegir qué tan seguido habla (elegir una también la enciende).
+ * El rayo del Modo Jinx. Tocar enciende/apaga a la locutora; doble toque la hace
+ * hablar ya (Jinx a petición); mantener presionado abre el menú para elegir qué tan
+ * seguido habla (elegir una también la enciende).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -53,6 +54,7 @@ fun BotonJinx(
     acento: Color,
     onToggle: () -> Unit,
     onElegirFrecuencia: (FrecuenciaJinx) -> Unit,
+    onPedirHablar: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -63,6 +65,7 @@ fun BotonJinx(
                 .combinedClickable(
                     onClick = onToggle,
                     onLongClick = { menu = true },
+                    onDoubleClick = onPedirHablar,
                     onClickLabel = if (activo) "Desactivar Modo Jinx" else "Activar Modo Jinx",
                     onLongClickLabel = "Elegir qué tan seguido habla Jinx",
                 ),
@@ -76,7 +79,7 @@ fun BotonJinx(
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             Text(
-                "Jinx al micrófono",
+                "Jinx al micrófono · doble toque: habla ya",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -41,7 +41,13 @@ descubrir y descargar canciones nuevas desde la propia app.
   clip al aire y, si una radio se cae, entra una suplente sola.
 - **Modo Jinx**: una locutora que habla entre tus canciones como en la radio, con
   subtítulos. Lo que dice lo escribe Claude (con tu API key) y la voz sale de
-  ElevenLabs (con la voz que elijas) o, si no hay, de la voz del teléfono.
+  ElevenLabs (con la voz que elijas) o, si no hay, de la voz del teléfono. Con doble
+  toque al rayo habla en ese momento de lo que está sonando.
+- **Letras sincronizadas** de [LRCLIB](https://lrclib.net): una tira de karaoke bajo los
+  controles y la letra completa en lugar del disco; tocar una línea salta a ese momento.
+  Se guardan en el teléfono para que funcionen sin internet.
+- **Historial de escucha** guardado solo en el teléfono (se puede borrar en Ajustes),
+  base del futuro resumen anual.
 - **Playlists con IA**: pídele a Claude algo como "éxitos de 2000 a 2010"; arma la
   lista, usa lo que ya tienes y descarga lo que falta, que se va sumando solo.
   Las claves de Claude y ElevenLabs se ponen en Ajustes y se guardan solo en el teléfono.

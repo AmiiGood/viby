@@ -76,6 +76,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -105,6 +106,8 @@ import coil.compose.AsyncImage
 import com.sweetcode.viby.ui.components.AlbumArt
 import com.sweetcode.viby.ui.components.AudioCover
 import com.sweetcode.viby.ui.components.AvisoTemporizador
+import com.sweetcode.viby.data.Letra
+import com.sweetcode.viby.data.Letras
 import com.sweetcode.viby.ui.components.BotonJinx
 import com.sweetcode.viby.ui.components.BotonTemporizador
 import com.sweetcode.viby.ui.components.BurbujaJinx
@@ -161,6 +164,17 @@ fun NowPlayingScreen(
 ) {
     // Lado B: voltear el disco muestra la cola.
     var ladoB by remember { mutableStateOf(false) }
+    // Letra: de LRCLIB, solo para tu música (la radio no tiene posición que seguir).
+    val contexto = LocalContext.current
+    val esLocal = state.currentStation == null && state.previewUrl == null &&
+        song.uri.scheme != "http" && song.uri.scheme != "https"
+    val letra by produceState<Letra?>(null, song.id, esLocal) {
+        value = null
+        if (esLocal) value = Letras.de(contexto, song)
+    }
+    var verLetra by remember { mutableStateOf(false) }
+    if (letra == null && verLetra) verLetra = false
+    val posicion = rememberPosicionFluida(state.positionMs, state.isPlaying)
     // Modo Jinx: subtítulos de lo que dice la locutora.
     val jinxDice by Jinx.diciendo.collectAsStateWithLifecycle()
     // Búsqueda compartida disco↔barra (ver ScrubController).
@@ -249,7 +263,7 @@ fun NowPlayingScreen(
                 )
                 // Voltear el disco para ver la cola (Lado B).
                 if (!esHorizontal && state.currentStation == null) {
-                    IconButton(onClick = { ladoB = !ladoB }) {
+                    IconButton(onClick = { ladoB = !ladoB; verLetra = false }) {
                         Icon(
                             imageVector = if (ladoB) Icons.Rounded.Album
                             else Icons.AutoMirrored.Rounded.QueueMusic,
@@ -265,6 +279,7 @@ fun NowPlayingScreen(
                     acento = paleta.acento,
                     onToggle = onToggleJinx,
                     onElegirFrecuencia = onElegirFrecuenciaJinx,
+                    onPedirHablar = { Jinx.pedirHablar() },
                 )
                 // Chip que muestra (y permite cambiar) la salida de audio actual.
                 SalidaDeAudio()
@@ -294,7 +309,15 @@ fun NowPlayingScreen(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Caratula(
+                            val l = letra
+                            if (verLetra && l != null) PanelLetra(
+                                letra = l,
+                                posicion = posicion,
+                                acento = paleta.acento,
+                                onSeek = onSeek,
+                                onCerrar = { verLetra = false },
+                                modifier = Modifier.fillMaxSize(),
+                            ) else Caratula(
                                 song = song,
                                 state = state,
                                 artModel = artModel,
@@ -330,6 +353,10 @@ fun NowPlayingScreen(
                             state, paleta, onToggleShuffle, onCycleRepeat,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
+                        letra?.takeIf { !verLetra }?.let { l ->
+                            Spacer(Modifier.height(16.dp))
+                            TarjetaLetra(l, posicion, paleta.acento, onAbrir = { verLetra = true })
+                        }
                     }
                 }
             } else {
@@ -350,7 +377,17 @@ fun NowPlayingScreen(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (flip <= 90f) {
+                    val l = letra
+                    if (flip <= 90f && verLetra && l != null) {
+                        PanelLetra(
+                            letra = l,
+                            posicion = posicion,
+                            acento = paleta.acento,
+                            onSeek = onSeek,
+                            onCerrar = { verLetra = false },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (flip <= 90f) {
                         Caratula(
                             song = song,
                             state = state,
@@ -384,9 +421,17 @@ fun NowPlayingScreen(
                 Spacer(Modifier.weight(1f))
             }
 
+            // La tira de karaoke ocupa el lugar de «A continuación» mientras hay letra
+            // y no está abierta en grande.
+            val tira = letra?.takeIf { !ladoB && !verLetra && !esHorizontal }
+            if (tira != null) {
+                Spacer(Modifier.height(20.dp))
+                TarjetaLetra(tira, posicion, paleta.acento, onAbrir = { verLetra = true })
+                Spacer(Modifier.height(8.dp))
+            }
             // Lo que viene después. Una emisora no tiene cola, así que solo sale
             // cuando de verdad hay una canción siguiente.
-            if (!ladoB && !esHorizontal && nextSong != null && state.currentStation == null) {
+            if (tira == null && !ladoB && !esHorizontal && nextSong != null && state.currentStation == null) {
                 // Separación mínima pase lo que pase: el espaciador flexible de
                 // arriba vale cero en cuanto la pantalla se queda sin sitio.
                 Spacer(Modifier.height(20.dp))
@@ -427,7 +472,8 @@ fun NowPlayingScreen(
         }
         // Subtítulos de Jinx, abajo y encima de todo. No interceptan toques.
         BurbujaJinx(
-            texto = jinxDice?.takeIf { jinxActivo },
+            // También con el modo apagado: con doble toque al rayo habla a petición.
+            texto = jinxDice,
             acento = paleta.acento,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

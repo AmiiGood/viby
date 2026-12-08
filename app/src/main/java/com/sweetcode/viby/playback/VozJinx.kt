@@ -59,26 +59,68 @@ class VozJinx(context: Context) {
                 .getOrNull()
         } else null
         val final = texto?.takeIf { it.isNotBlank() } ?: fraseEnlatada(anterior, siguiente)
-        recientes.addLast(final)
-        while (recientes.size > 6) recientes.removeFirst()
+        recordar(final)
         return final
     }
 
-    private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx): String {
-        val hora = LocalTime.now().let { "%02d:%02d".format(it.hour, it.minute) }
-        val usuario = buildString {
-            anterior?.let { append("Acaba de sonar: «${it.titulo}» de ${it.artista}.\n") }
-            append("Lo que sigue: «${siguiente.titulo}» de ${siguiente.artista}.\n")
-            append("Hora del oyente: $hora.\n")
-            if (recientes.isNotEmpty()) {
-                append("Lo que ya dijiste hace poco (no lo repitas ni empieces igual):\n")
-                recientes.forEach { append("- ").append(it).append('\n') }
-            }
+    /** Jinx a petición: el oyente la llamó mientras suena [actual]. */
+    suspend fun fraseAhora(actual: PistaJinx): String {
+        val texto = if (ClavesIA.hayClaude) {
+            runCatching { pedirAClaude(usuarioAhora(actual)) }
+                .onFailure { Jinx.avisar(it.message) }
+                .getOrNull()
+        } else null
+        val final = texto?.takeIf { it.isNotBlank() } ?: fraseEnlatadaAhora(actual)
+        recordar(final)
+        return final
+    }
+
+    private fun recordar(frase: String) {
+        recientes.addLast(frase)
+        while (recientes.size > 6) recientes.removeFirst()
+    }
+
+    private fun usuarioAhora(actual: PistaJinx): String = buildString {
+        append("El oyente tocó dos veces tu botón: quiere que hables YA, a mitad de canción.\n")
+        append("Está sonando: «${actual.titulo}» de ${actual.artista}.\n")
+        append("Comenta esta canción o al artista (no presentes otra), como si te metieras al aire de sorpresa.\n")
+        append("Hora del oyente: ${horaAhora()}.\n")
+        agregarRecientes()
+    }
+
+    private fun StringBuilder.agregarRecientes() {
+        if (recientes.isNotEmpty()) {
+            append("Lo que ya dijiste hace poco (no lo repitas ni empieces igual):\n")
+            recientes.forEach { append("- ").append(it).append('\n') }
         }
-        return ClaudeIA.texto(SISTEMA, usuario)
+    }
+
+    private fun horaAhora() = LocalTime.now().let { "%02d:%02d".format(it.hour, it.minute) }
+
+    private fun fraseEnlatadaAhora(actual: PistaJinx): String {
+        val s = "«${actual.titulo}»"
+        return listOf(
+            "¿Me llamabas? Aquí Jinx, colándome en $s de ${actual.artista}. Sigue, sigue.",
+            "Interrumpo $s solo para decirte que tienes buen gusto. A veces.",
+            "${actual.artista} sonando y tú pidiendo micrófono. Me caes bien.",
+            "¡Sorpresa! Jinx al aire. Ya, ya me voy, disfruta $s.",
+        ).random()
+    }
+
+    private suspend fun pedirAClaude(usuario: String): String =
+        ClaudeIA.texto(SISTEMA, usuario)
             .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
             .trim('"', '«', '»', ' ')
             .take(320)
+
+    private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx): String {
+        val usuario = buildString {
+            anterior?.let { append("Acaba de sonar: «${it.titulo}» de ${it.artista}.\n") }
+            append("Lo que sigue: «${siguiente.titulo}» de ${siguiente.artista}.\n")
+            append("Hora del oyente: ${horaAhora()}.\n")
+            agregarRecientes()
+        }
+        return pedirAClaude(usuario)
     }
 
     private fun fraseEnlatada(anterior: PistaJinx?, siguiente: PistaJinx): String {
@@ -299,7 +341,7 @@ class VozJinx(context: Context) {
 
             Reglas:
             - Máximo dos oraciones y menos de 220 caracteres: se va a decir en voz alta.
-            - Menciona el nombre de la canción que sigue o de su artista.
+            - Menciona el nombre de la canción (la que sigue, o la que suena si te llamaron) o de su artista.
             - Sin emojis, hashtags, acotaciones entre paréntesis ni comillas alrededor.
             - Responde solo con lo que vas a decir.
         """.trimIndent()

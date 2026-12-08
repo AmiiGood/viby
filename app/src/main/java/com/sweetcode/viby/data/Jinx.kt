@@ -2,8 +2,11 @@ package com.sweetcode.viby.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Qué tan seguido habla Jinx entre canciones. */
@@ -45,6 +48,10 @@ object Jinx {
     /** Último problema con la voz o con Claude, para enseñarlo en Ajustes. */
     val aviso: StateFlow<String?> = _aviso.asStateFlow()
 
+    private val _peticiones = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Jinx a petición: doble toque al rayo y habla ya de lo que suena. */
+    val peticiones: SharedFlow<Unit> = _peticiones.asSharedFlow()
+
     fun init(ctx: Context) {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -65,6 +72,9 @@ object Jinx {
     }
 
     fun decir(texto: String?) { _diciendo.value = texto }
+
+    /** Pide a Jinx que hable ahora, aunque el modo esté apagado. */
+    fun pedirHablar() { _peticiones.tryEmit(Unit) }
 
     fun avisar(texto: String?) { _aviso.value = texto }
 }

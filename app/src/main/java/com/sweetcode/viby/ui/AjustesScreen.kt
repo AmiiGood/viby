@@ -76,6 +76,25 @@ fun AjustesScreen(
     val claveEleven by vm.claveEleven.collectAsStateWithLifecycle()
     val vozEleven by vm.vozEleven.collectAsStateWithLifecycle()
     val enlaces = LocalUriHandler.current
+    val escuchadas by vm.escuchadas.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.contarHistorial() }
+    var confirmarBorrado by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (confirmarBorrado) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmarBorrado = false },
+            title = { Text("¿Borrar tu historial?") },
+            text = { Text("Se borra lo que Jinx tenía apuntado de lo que escuchas. No se puede deshacer.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmarBorrado = false
+                    vm.borrarHistorial()
+                }) { Text("Borrar") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmarBorrado = false }) { Text("Cancelar") }
+            },
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -232,6 +251,32 @@ fun AjustesScreen(
             )
 
             // ---------------------------------------------------------- Versión
+            Titulo("Tu historial")
+            Text(
+                "Jinx apunta qué canciones de tu biblioteca escuchas (no la radio) para " +
+                    "armarte más adelante tu resumen: lo más escuchado, tus artistas, tus " +
+                    "horas. Se queda solo en tu teléfono.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    when (escuchadas) {
+                        0 -> "Aún no hay nada apuntado"
+                        1 -> "1 canción escuchada"
+                        else -> "$escuchadas canciones escuchadas"
+                    },
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                OutlinedButton(onClick = { confirmarBorrado = true }, enabled = escuchadas > 0) {
+                    Text("Borrar historial")
+                }
+            }
+
             Titulo("Acerca de")
             Text(
                 "Jinx $version",
