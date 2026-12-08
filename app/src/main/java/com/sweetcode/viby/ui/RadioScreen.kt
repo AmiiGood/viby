@@ -8,93 +8,88 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.sweetcode.viby.model.Song
 import com.sweetcode.viby.model.Station
+import com.sweetcode.viby.radio.ClipAlAire
+import com.sweetcode.viby.radio.EstacionCaiman
 import com.sweetcode.viby.ui.components.MiniPlayer
 import com.sweetcode.viby.ui.components.PlayingBars
 import com.sweetcode.viby.ui.components.VibyTopBar
 
 /**
- * Catálogo de emisoras de radio por internet (Radio Browser).
- *
- * Al abrir muestra las más escuchadas; desde ahí se busca por nombre, se filtra
- * por género y se guardan favoritas.
+ * Caimán FM: once estaciones, cada una con su locutor, sus anuncios y sus cortes,
+ * montadas sobre radios reales. Tocar una estación la pone al aire.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RadioScreen(
     onBack: () -> Unit,
-    onPlay: (Station) -> Unit,
+    onPlay: (EstacionCaiman) -> Unit,
     playingStation: Station?,
     nowPlaying: Song?,
     isPlaying: Boolean,
     onPlayPause: () -> Unit,
+    clip: ClipAlAire?,
+    onSaltar: () -> Unit,
     artworkUri: android.net.Uri? = null,
     // El reproductor completo vive en la pantalla de inicio, así que aquí solo se
     // puede pedir que se abra: volver a atrás y desplegarlo allí.
     onExpandPlayer: () -> Unit = onBack,
 ) {
-    val playingStationId = playingStation?.id
     val vm: RadioViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    val focusManager = LocalFocusManager.current
-
-    val play: (Station) -> Unit = { station ->
-        focusManager.clearFocus()
-        vm.onStationPlayed(station)
-        onPlay(station)
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            VibyTopBar(title = "Radio", onBack = onBack)
+            VibyTopBar(title = "Caimán FM", onBack = onBack, actions = {
+                IconButton(onClick = vm::refrescar) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar estaciones")
+                }
+            })
         },
         bottomBar = {
-            // Sin esto, al quedarte navegando el catalogo pierdes de vista que
+            // Sin esto, al quedarte navegando las estaciones pierdes de vista que
             // hay algo sonando y no tienes forma de pararlo sin volver atras.
             if (playingStation != null && nowPlaying != null) {
                 MiniPlayer(
@@ -104,146 +99,119 @@ fun RadioScreen(
                     artworkUrl = artworkUri?.toString() ?: playingStation.faviconUrl.takeIf { it.isNotBlank() },
                     onExpand = onExpandPlayer,
                     onPlayPause = onPlayPause,
-                    // Sin "siguiente": una emisora no tiene cola detras.
                 )
             }
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-
-            TextField(
-                value = state.query,
-                onValueChange = vm::onQueryChange,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                placeholder = { Text("Buscar emisora...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.query.isNotBlank()) {
-                        IconButton(onClick = { vm.onQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Limpiar")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            // Idioma e idioma son dos ejes distintos (dónde busco / qué busco), así que
-            // esta fila va deliberadamente más ligera que los chips de género: sin
-            // relleno ni borde, solo texto. Tocar un género no debe borrar el idioma.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                opcionesIdioma().forEach { opcion ->
-                    val activa = state.idioma == opcion.codigo
-                    Text(
-                        text = opcion.etiqueta,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (activa) FontWeight.Bold else FontWeight.Normal,
-                        color = if (activa) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { vm.onIdiomaClick(opcion.codigo) }
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                    )
-                }
+        when {
+            state.isLoading && state.estaciones.isEmpty() -> CenteredBox(Modifier.padding(padding)) {
+                CircularProgressIndicator()
             }
 
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(RADIO_GENRES) { genre ->
-                    FilterChip(
-                        selected = state.genre == genre,
-                        onClick = { vm.onGenreClick(genre) },
-                        label = { Text(genre) },
-                        colors = FilterChipDefaults.filterChipColors(),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            when {
-                state.isLoading && state.stations.isEmpty() -> CenteredBox {
-                    CircularProgressIndicator()
-                }
-
-                state.error != null && state.stations.isEmpty() -> CenteredBox {
+            state.error != null && state.estaciones.isEmpty() -> CenteredBox(Modifier.padding(padding)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         state.error!!,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    TextButton(onClick = vm::refrescar) { Text("Reintentar") }
                 }
+            }
 
-                else -> {
-                    val favoriteIds = state.favoriteIds
-                    // Favoritos y recientes solo estorban cuando estás buscando algo concreto.
-                    val showShortcuts = state.query.isBlank() && state.genre == null
+            else -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 156.dp),
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (playingStation != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        AlAire(playingStation, isPlaying, clip, onSaltar)
+                    }
+                }
+                items(state.estaciones, key = { it.slug }) { estacion ->
+                    TarjetaEstacion(
+                        estacion = estacion,
+                        sonando = estacion.slug == playingStation?.slug,
+                        isPlaying = isPlaying,
+                        onClick = { onPlay(estacion) },
+                    )
+                }
+            }
+        }
+    }
+}
 
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                    ) {
-                        if (showShortcuts && state.favorites.isNotEmpty()) {
-                            item { SectionHeader("Favoritas") }
-                            items(state.favorites, key = { "fav_" + it.id }) { station ->
-                                StationRow(
-                                    station = station,
-                                    isFavorite = true,
-                                    isPlaying = station.id == playingStationId,
-                                    onPlay = { play(station) },
-                                    onToggleFavorite = { vm.toggleFavorite(station) },
-                                )
-                            }
-                        }
-
-                        if (showShortcuts && state.recents.isNotEmpty()) {
-                            item { SectionHeader("Escuchadas hace poco") }
-                            items(state.recents, key = { "rec_" + it.id }) { station ->
-                                StationRow(
-                                    station = station,
-                                    isFavorite = station.id in favoriteIds,
-                                    isPlaying = station.id == playingStationId,
-                                    onPlay = { play(station) },
-                                    onToggleFavorite = { vm.toggleFavorite(station) },
-                                )
-                            }
-                        }
-
-                        item {
-                            SectionHeader(
-                                when {
-                                    state.genre != null -> state.genre!!.replaceFirstChar { it.uppercase() }
-                                    state.query.isNotBlank() -> "Resultados"
-                                    else -> "Las más escuchadas"
-                                }
-                            )
-                        }
-                        items(state.stations, key = { it.id }) { station ->
-                            StationRow(
-                                station = station,
-                                isFavorite = station.id in favoriteIds,
-                                isPlaying = station.id == playingStationId,
-                                onPlay = { play(station) },
-                                onToggleFavorite = { vm.toggleFavorite(station) },
-                            )
-                        }
+/**
+ * Lo que suena ahora: la estación, la radio real que la alimenta (con enlace a su
+ * página, porque la música es de ellos) y, durante un corte, el clip con "Saltar".
+ */
+@Composable
+private fun AlAire(
+    station: Station,
+    isPlaying: Boolean,
+    clip: ClipAlAire?,
+    onSaltar: () -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PlayingBars(color = MaterialTheme.colorScheme.primary, animando = isPlaying)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "AL AIRE · ${station.name.uppercase()}",
+                    fontSize = 11.sp,
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (clip != null) "${clip.etiqueta} · ${clip.titulo}"
+                    else "Suena ${station.radio}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (clip != null) {
+                FilledTonalButton(onClick = onSaltar) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Saltar")
+                }
+            } else {
+                Text(
+                    "Con ${station.locutor}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                station.sitio?.let { sitio ->
+                    TextButton(onClick = { runCatching { uri.openUri(sitio) } }) {
+                        Text(station.radio, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "Abrir la página de la radio",
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }
@@ -252,95 +220,79 @@ fun RadioScreen(
 }
 
 @Composable
-private fun CenteredBox(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
-}
-
-@Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-    )
-}
-
-@Composable
-private fun StationRow(
-    station: Station,
-    isFavorite: Boolean,
+private fun TarjetaEstacion(
+    estacion: EstacionCaiman,
+    sonando: Boolean,
     isPlaying: Boolean,
-    onPlay: () -> Unit,
-    onToggleFavorite: () -> Unit,
+    onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onPlay)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val colores = estacion.colores.mapNotNull { parseColor(it) }
+    val fondo = if (colores.size >= 2) Brush.verticalGradient(listOf(colores[1], colores[0]))
+    else Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface))
+
+    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
         Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(fondo),
             contentAlignment = Alignment.Center,
         ) {
-            if (station.faviconUrl.isNotBlank()) {
+            if (estacion.portada != null) {
                 AsyncImage(
-                    model = station.faviconUrl,
+                    model = estacion.portada,
                     contentDescription = null,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                // Muchas emisoras no publican logo; el icono evita el hueco vacío.
-                Icon(
-                    Icons.Rounded.Radio,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
+            }
+            if (sonando) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    PlayingBars(color = Color.White, animando = isPlaying)
+                }
             }
         }
-
-        Spacer(Modifier.width(14.dp))
-
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = station.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Normal,
-                color = if (isPlaying) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (station.subtitle.isNotBlank()) {
-                Text(
-                    text = station.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        if (isPlaying) {
-            // La misma olita que en Biblioteca: un solo lenguaje para "esto suena".
-            PlayingBars(color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
-        }
-
-        IconButton(onClick = onToggleFavorite) {
-            Icon(
-                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = if (isFavorite) "Quitar de favoritas" else "Guardar en favoritas",
-                tint = if (isFavorite) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            estacion.nombre,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (sonando) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            estacion.lema,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            "con ${estacion.locutor}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
     }
 }
+
+@Composable
+private fun CenteredBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+}
+
+private fun parseColor(hex: String): Color? =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()

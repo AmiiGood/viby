@@ -105,8 +105,9 @@ private fun VibyApp() {
     val queue by vm.queue.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val jinxActivo by vm.jinxActivo.collectAsStateWithLifecycle()
-    val nivelJinx by vm.nivelJinx.collectAsStateWithLifecycle()
+    val frecuenciaJinx by vm.frecuenciaJinx.collectAsStateWithLifecycle()
     val abrirReproductor by vm.abrirReproductor.collectAsStateWithLifecycle()
+    val clipAlAire by vm.clipAlAire.collectAsStateWithLifecycle()
     val backStack by nav.currentBackStackEntryAsState()
     val rutaActual = backStack?.destination?.route
 
@@ -238,11 +239,13 @@ private fun VibyApp() {
                 composable("radio") {
                     RadioScreen(
                         onBack = { nav.popBackStack() },
-                        onPlay = vm::playStation,
+                        onPlay = vm::playEstacion,
                         playingStation = state.currentStation,
                         nowPlaying = state.currentSong,
                         isPlaying = state.isPlaying,
                         onPlayPause = vm::togglePlay,
+                        clip = clipAlAire,
+                        onSaltar = vm::next,
                         artworkUri = state.artworkUri,
                         onExpandPlayer = { if (state.currentSong != null) settle(true) },
                     )
@@ -359,8 +362,8 @@ private fun VibyApp() {
                     onRemoveFromQueue = vm::removeFromQueue,
                     jinxActivo = jinxActivo,
                     onToggleJinx = vm::toggleJinx,
-                    nivelJinx = nivelJinx,
-                    onElegirNivelJinx = vm::elegirNivelJinx,
+                    frecuenciaJinx = frecuenciaJinx,
+                    onElegirFrecuenciaJinx = vm::elegirFrecuenciaJinx,
                 )
             }
         }

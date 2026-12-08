@@ -21,7 +21,10 @@ import com.sweetcode.viby.data.MusicRepository
 import com.sweetcode.viby.model.Song
 import com.sweetcode.viby.model.Station
 import com.sweetcode.viby.playback.PlaybackService
-import com.sweetcode.viby.radio.StationRepository
+import com.sweetcode.viby.radio.CaimanAlAire
+import com.sweetcode.viby.radio.CaimanApi
+import com.sweetcode.viby.radio.EstacionCaiman
+import com.sweetcode.viby.radio.RadioCaiman
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,8 +67,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val visibles = _todas.filter { it.id !in _ocultas.value }
         songById = visibles.associateBy { it.id }
         _songs.value = visibles
-        // De aquí salen los cameos del Modo Jinx (lo oculto no se cuela).
-        com.sweetcode.viby.data.Jinx.biblioteca = visibles
     }
 
     /** Quita una canción de la biblioteca (la oculta; no borra el archivo). */
@@ -157,25 +158,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // hay que guardarlo para poder describir lo que suena.
     private var previewSong: Song? = null
 
-    // Emisora sonando ahora, o null si suena la biblioteca. Manda sobre currentSong.
-    private var playingStation: Station? = null
+    // Caimán FM: el catálogo vive en disco, así que lo que suena se deduce del
+    // mediaId del reproductor (`caiman:<slug>:<radio>`), también si el proceso murió
+    // y el servicio siguió sonando.
+    private val caiman = CaimanApi(app)
+    private var estaciones: List<EstacionCaiman> = caiman.estacionesGuardadas()
 
-    // El catálogo guarda favoritas y recientes: es donde buscar la emisora
-    // cuando el proceso muere y hay que reconstruir el estado.
-    private val stations = StationRepository(app)
-
-    /**
-     * Al cerrar la app el servicio sigue sonando, pero el ViewModel se muere con el
-     * proceso y [playingStation] se pierde. Sin esto, al volver a abrir el mini
-     * reproductor salía vacío aunque la emisora siguiera sonando.
-     *
-     * Se recupera cruzando el mediaId del reproductor con lo que hay guardado.
-     */
-    private fun recuperarEmisoraEnCurso() {
-        val id = controller?.currentMediaItem?.mediaId ?: return
-        if (playingStation?.id == id) return
-        playingStation = (stations.loadRecents() + stations.loadFavorites())
-            .firstOrNull { it.id == id }
+    /** La emisora que corresponde a [mediaId], o null si no es de Caimán FM. */
+    private fun emisoraDe(mediaId: String?): Station? {
+        val (slug, radioId) = CaimanApi.parseMediaId(mediaId) ?: return null
+        if (estaciones.none { it.slug == slug }) estaciones = caiman.estacionesGuardadas()
+        val e = estaciones.firstOrNull { it.slug == slug } ?: return null
+        val r = e.radios.firstOrNull { it.id == radioId } ?: return null
+        return e.comoEmisora(r)
     }
 
     // Orden lógico de la cola (sin barajar) y estado de aleatorio propio.
@@ -197,7 +192,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     repeatMode = repo.loadRepeat() // restaura el modo de repetición
                 }
                 controllerReady = true
-                recuperarEmisoraEnCurso()
                 syncFromPlayer()
                 rebuildQueue()
                 tryRestorePlayback()
@@ -218,7 +212,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         override fun onPlaybackStateChanged(playbackState: Int) = syncFromPlayer()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            recuperarEmisoraEnCurso()
             syncFromPlayer()
             rebuildQueue()
             persistPlayback()
@@ -266,7 +259,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun play(list: List<Song>, index: Int) {
         val c = controller ?: return
         if (index !in list.indices) return
-        playingStation = null
         // La cola es EXACTAMENTE la lista que tocaste (biblioteca completa, álbum,
         // artista, lista, favoritos…): así una selección se escucha sola, sin que
         // se cuele el resto de la biblioteca. En aleatorio solo baraja esa lista.
@@ -280,22 +272,31 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Sintoniza una emisora. Sustituye la cola entera por el stream: mezclarlo con
-     * canciones no tiene sentido (no termina nunca) y ademas romperia el orden.
+     * Sintoniza una estación de Caimán FM. La cola pasa a ser sus radios (la primera
+     * es la principal y las demás suplentes), así que "siguiente" cambia de radio.
+     * Los locutores y los cortes los pone el servicio de audio.
      *
      * A proposito NO llama a persistPlayback(): asi se conserva intacta la cola de
      * musica guardada y al volver a abrir la app se reanuda donde la dejaste.
      */
-    fun playStation(station: Station) {
+    fun playEstacion(estacion: EstacionCaiman) {
         val c = controller ?: return
-        playingStation = station
+        if (estaciones.none { it.slug == estacion.slug }) estaciones = caiman.estacionesGuardadas()
+        // Ya suena esta estación: no se reinicia (y no repite la entrada del locutor).
+        if (CaimanApi.parseMediaId(c.currentMediaItem?.mediaId)?.first == estacion.slug) {
+            if (!c.isPlaying) c.play()
+            return
+        }
         baseOrder = emptyList()
         _queue.value = emptyList()
-        c.setMediaItems(listOf(station.toMediaItem()), 0, 0L)
+        c.setMediaItems(estacion.radios.map { estacion.toMediaItem(it) }, 0, 0L)
         c.prepare()
         c.play()
         syncFromPlayer()
     }
+
+    /** Clip de locución de Caimán FM que suena ahora ("ANUNCIO · Tacos El Pantano"). */
+    val clipAlAire = CaimanAlAire.clip
 
     /**
      * Reproduce algo que no está en la biblioteca: el preview en streaming de un
@@ -308,7 +309,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun playStream(url: String, title: String, artist: String, streamUrl: String, artworkUrl: String?) {
         val c = controller ?: return
-        playingStation = null
         baseOrder = emptyList()
         _queue.value = emptyList()
         val id = idDePreview(url)
@@ -361,6 +361,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun next() {
         val c = controller ?: return
         if (c.mediaItemCount == 0) return
+        // En Caimán FM, "siguiente" durante un corte salta la locución y vuelve a la
+        // música; fuera de un corte, pasa a la siguiente radio de la estación.
+        if (CaimanApi.parseMediaId(c.currentMediaItem?.mediaId) != null) {
+            if (CaimanAlAire.clip.value != null) CaimanAlAire.pedirSaltar()
+            else if (c.hasNextMediaItem()) c.seekToNextMediaItem()
+            else c.seekToDefaultPosition(0)
+            return
+        }
         when {
             c.hasNextMediaItem() -> c.seekToNextMediaItem()
             // Al final de la cola con aleatorio: rebarajamos para que no se repita el orden.
@@ -389,23 +397,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         persistPlayback()
     }
 
-    /** Estado del Modo Jinx (caos + visual). */
+    /** Modo Jinx: la locutora que habla entre canciones. */
     val jinxActivo: StateFlow<Boolean> = com.sweetcode.viby.data.Jinx.activo
 
-    /** Enciende/apaga el Modo Jinx. Al encenderlo, el caos implica aleatorio. */
     fun toggleJinx() {
-        val nuevo = !com.sweetcode.viby.data.Jinx.activo.value
-        com.sweetcode.viby.data.Jinx.set(nuevo)
-        if (nuevo && !shuffleOn) toggleShuffle()
+        com.sweetcode.viby.data.Jinx.set(!com.sweetcode.viby.data.Jinx.activo.value)
     }
 
-    /** Nivel de caos del Modo Jinx. */
-    val nivelJinx: StateFlow<com.sweetcode.viby.data.NivelJinx> = com.sweetcode.viby.data.Jinx.nivel
+    /** Qué tan seguido habla Jinx. */
+    val frecuenciaJinx: StateFlow<com.sweetcode.viby.data.FrecuenciaJinx> =
+        com.sweetcode.viby.data.Jinx.frecuencia
 
-    /** Elige el nivel; si el modo estaba apagado, lo enciende (elegir = empezar). */
-    fun elegirNivelJinx(nivel: com.sweetcode.viby.data.NivelJinx) {
-        com.sweetcode.viby.data.Jinx.setNivel(nivel)
-        if (!com.sweetcode.viby.data.Jinx.activo.value) toggleJinx()
+    /** Elige la frecuencia; si el modo estaba apagado, lo enciende (elegir = empezar). */
+    fun elegirFrecuenciaJinx(f: com.sweetcode.viby.data.FrecuenciaJinx) {
+        com.sweetcode.viby.data.Jinx.setFrecuencia(f)
+        if (!com.sweetcode.viby.data.Jinx.activo.value) com.sweetcode.viby.data.Jinx.set(true)
     }
 
     fun toggleShuffle() {
@@ -463,7 +469,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playQueueIndex(index: Int) {
         val c = controller ?: return
-        playingStation = null
         c.seekToDefaultPosition(index)
         c.play()
     }
@@ -481,12 +486,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun syncFromPlayer() {
         val c = controller ?: return
-        // Solo se considera modo radio cuando el reproductor ya confirmo el stream.
-        // No se borra playingStation aqui: entre pedir la emisora y que el
-        // controlador lo refleje hay un instante en que aun no coinciden, y
-        // borrarlo ahi apagaria el modo radio nada mas encenderlo. Se limpia
-        // explicitamente cuando arranca la biblioteca.
-        val station = playingStation?.takeIf { it.id == c.currentMediaItem?.mediaId }
+        // Modo radio = el reproductor tiene puesta una radio de Caimán FM.
+        val station = emisoraDe(c.currentMediaItem?.mediaId)
         // Si la emisora manda metadatos ICY, el titulo ya no es su nombre sino la
         // cancion que esta sonando; el servicio lo vuelca en el MediaItem.
         val liveTitle = station?.let { s ->
@@ -643,20 +644,33 @@ private fun Station.asSong(liveTitle: String? = null): Song = Song(
     // Con ICY manda la cancion y la emisora baja a la segunda linea; sin ICY,
     // la emisora es lo unico que se sabe.
     title = liveTitle ?: name,
-    artist = if (liveTitle != null) name else subtitle,
+    artist = if (liveTitle != null) "$name · $radio" else subtitle,
     album = "",
     durationMs = 0L,
 )
 
-private fun Station.toMediaItem(): MediaItem =
+private fun EstacionCaiman.comoEmisora(r: RadioCaiman): Station = Station(
+    id = CaimanApi.mediaId(slug, r.id),
+    slug = slug,
+    name = nombre,
+    streamUrl = r.stream,
+    faviconUrl = portada.orEmpty(),
+    radio = r.nombre,
+    lema = lema,
+    locutor = locutor,
+    sitio = r.sitio,
+)
+
+private fun EstacionCaiman.toMediaItem(r: RadioCaiman): MediaItem =
     MediaItem.Builder()
-        .setUri(streamUrl)
-        .setMediaId(id)
+        .setUri(r.stream)
+        .setMediaId(CaimanApi.mediaId(slug, r.id))
+        .apply { if (r.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
         .setMediaMetadata(
             MediaMetadata.Builder()
-                .setTitle(name)
-                .setArtist(subtitle)
-                .setArtworkUri(faviconUrl.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                .setTitle(nombre)
+                .setArtist("${r.nombre} · Caimán FM")
+                .setArtworkUri(portada?.let(Uri::parse))
                 .build()
         )
         .build()

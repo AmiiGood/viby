@@ -18,6 +18,9 @@ class VibyApplication : Application(), ImageLoaderFactory {
         com.sweetcode.viby.data.Conectividad.init(this)
         // Duración del crossfade entre canciones (la lee el servicio de audio).
         com.sweetcode.viby.data.CrossfadeAjuste.init(this)
+        // Modo Jinx (la locutora) y las claves de IA que pone el usuario en Ajustes.
+        com.sweetcode.viby.data.Jinx.init(this)
+        com.sweetcode.viby.ia.ClavesIA.init(this)
         // Limpia lo que dejaron funciones ya eliminadas: el modelo de voz Vosk
         // (~40MB) del asistente y los datos de Viby FM (noticias y clips del DJ).
         runCatching {
@@ -26,6 +29,8 @@ class VibyApplication : Application(), ImageLoaderFactory {
             java.io.File(filesDir, "radio_segments.json").delete()
             deleteSharedPreferences("viby_radio")
             deleteSharedPreferences("viby_radio_state")
+            // La radio pasó a ser solo Caimán FM: fuera el directorio de Radio Browser.
+            deleteSharedPreferences("viby_stations")
         }
     }
 

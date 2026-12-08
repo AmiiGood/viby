@@ -74,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -106,12 +107,10 @@ import com.sweetcode.viby.ui.components.AudioCover
 import com.sweetcode.viby.ui.components.AvisoTemporizador
 import com.sweetcode.viby.ui.components.BotonJinx
 import com.sweetcode.viby.ui.components.BotonTemporizador
-import com.sweetcode.viby.ui.components.CapaEfectosJinx
-import com.sweetcode.viby.ui.components.EscucharJinx
-import com.sweetcode.viby.ui.components.rememberEfectosJinx
-import com.sweetcode.viby.ui.components.sacudidaJinx
-import com.sweetcode.viby.data.NivelJinx
-import androidx.compose.runtime.rememberCoroutineScope
+import com.sweetcode.viby.ui.components.BurbujaJinx
+import com.sweetcode.viby.data.FrecuenciaJinx
+import com.sweetcode.viby.data.Jinx
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sweetcode.viby.ui.theme.VibyPalette
 import com.sweetcode.viby.ui.theme.rememberVibyPalette
 import androidx.compose.runtime.Stable
@@ -157,15 +156,13 @@ fun NowPlayingScreen(
     onRemoveFromQueue: (Int) -> Unit = {},
     jinxActivo: Boolean = false,
     onToggleJinx: () -> Unit = {},
-    nivelJinx: NivelJinx = NivelJinx.DESQUICIADO,
-    onElegirNivelJinx: (NivelJinx) -> Unit = {},
+    frecuenciaJinx: FrecuenciaJinx = FrecuenciaJinx.NORMAL,
+    onElegirFrecuenciaJinx: (FrecuenciaJinx) -> Unit = {},
 ) {
     // Lado B: voltear el disco muestra la cola.
     var ladoB by remember { mutableStateOf(false) }
-    // Modo Jinx: reacciones en pantalla a cada travesura del motor de caos.
-    val efectos = rememberEfectosJinx()
-    val scopeJinx = rememberCoroutineScope()
-    EscucharJinx(jinxActivo, efectos)
+    // Modo Jinx: subtítulos de lo que dice la locutora.
+    val jinxDice by Jinx.diciendo.collectAsStateWithLifecycle()
     // Búsqueda compartida disco↔barra (ver ScrubController).
     val scrub = remember { ScrubController() }
     // Una emisora no tiene caratula embebida que extraer de su URL: la portada
@@ -176,15 +173,15 @@ fun NowPlayingScreen(
     // El color sale de la carátula: es la idea entera de esta dirección.
     val paletaBase = rememberVibyPalette(songUri = song.uri, artworkUri = state.artworkUri)
 
-    // Modo Jinx: la paleta se va a neón Arcane (acento que late entre magenta y azul
-    // eléctrico) y el fondo se oscurece. Todo lo de abajo usa [paleta], así que con
+    // Modo Jinx: la paleta se va a neón Arcane (acento que respira despacio entre
+    // magenta y azul eléctrico) y el fondo se oscurece. Todo lo de abajo usa [paleta], así que con
     // reasignarla aquí el lavado visual se propaga solo.
     val transicionJinx = rememberInfiniteTransition(label = "jinx")
     val jinxAcento by transicionJinx.animateColor(
         initialValue = Color(0xFFFF2D95),      // magenta
         targetValue = Color(0xFF00E5FF),       // azul eléctrico
         animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
+            animation = tween(4000, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "jinxAcento",
@@ -217,7 +214,6 @@ fun NowPlayingScreen(
             // botones (o la barra de tareas de Samsung) el contenido de abajo
             // quedaba debajo del sistema. Con gestos apenas se notaba.
             modifier = Modifier
-                .sacudidaJinx(efectos)   // tiembla con las travesuras
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -262,16 +258,13 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                // Modo Jinx: tocar enciende/apaga; mantener presionado elige el nivel.
+                // Modo Jinx: tocar enciende/apaga; mantener presionado elige la frecuencia.
                 BotonJinx(
                     activo = jinxActivo,
-                    nivel = nivelJinx,
+                    frecuencia = frecuenciaJinx,
                     acento = paleta.acento,
                     onToggle = onToggleJinx,
-                    onElegirNivel = { n ->
-                        onElegirNivelJinx(n)
-                        efectos.pintar("¡${n.etiqueta.uppercase()}!", scopeJinx)
-                    },
+                    onElegirFrecuencia = onElegirFrecuenciaJinx,
                 )
                 // Chip que muestra (y permite cambiar) la salida de audio actual.
                 SalidaDeAudio()
@@ -312,7 +305,7 @@ fun NowPlayingScreen(
                                     .fillMaxHeight()
                                     .aspectRatio(1f, matchHeightConstraintsFirst = true),
                                 proporcion = 0.97f,
-                                velocidad = if (jinxActivo) 2.4f else 1f,
+                                velocidad = 1f,
                                 scrub = scrub,
                                 onNext = onNext,
                                 onPrevious = onPrevious,
@@ -364,7 +357,7 @@ fun NowPlayingScreen(
                             artModel = artModel,
                             acento = paleta.acento,
                             modifier = Modifier.fillMaxSize(),
-                            velocidad = if (jinxActivo) 2.4f else 1f,
+                            velocidad = 1f,
                             scrub = scrub,
                             onNext = onNext,
                             onPrevious = onPrevious,
@@ -432,68 +425,17 @@ fun NowPlayingScreen(
                 Spacer(Modifier.height(8.dp))
             }
         }
-        // Lavado glitch del Modo Jinx, encima de todo. No intercepta toques.
-        if (jinxActivo) GlitchJinx(paleta.acento, Modifier.matchParentSize())
-        // Grafitis, flash del drop, oscurecido y el sticker del cameo.
-        CapaEfectosJinx(efectos, Modifier.matchParentSize())
-    }
-}
-
-/**
- * Capa de "glitch" del Modo Jinx: líneas/escáner que se desplazan y parpadean con el
- * acento neón, para dar el aire Arcane sin tapar lo que hay debajo.
- */
-@Composable
-private fun GlitchJinx(acento: Color, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "glitch")
-    val desplazamiento by t.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
-        label = "scan",
-    )
-    val parpadeo by t.animateFloat(
-        initialValue = 0.05f,
-        targetValue = 0.16f,
-        animationSpec = infiniteRepeatable(
-            tween(120, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "flicker",
-    )
-    Canvas(modifier) {
-        // Barra de escaneo que baja.
-        val yBarra = size.height * desplazamiento
-        drawRect(
-            color = acento.copy(alpha = 0.08f),
-            topLeft = Offset(0f, yBarra),
-            size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()),
-        )
-        // Líneas horizontales finas (scanlines) parpadeantes.
-        val paso = 4.dp.toPx()
-        var y = 0f
-        while (y < size.height) {
-            drawRect(
-                color = Color.Black.copy(alpha = parpadeo * 0.5f),
-                topLeft = Offset(0f, y),
-                size = androidx.compose.ui.geometry.Size(size.width, 1f),
-            )
-            y += paso
-        }
-        // Dos franjas de color desplazadas (RGB-split sutil) arriba y abajo.
-        drawRect(
-            color = Color(0xFF00E5FF).copy(alpha = parpadeo),
-            topLeft = Offset(0f, size.height * (0.2f + desplazamiento * 0.05f)),
-            size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()),
-        )
-        drawRect(
-            color = Color(0xFFFF2D95).copy(alpha = parpadeo),
-            topLeft = Offset(0f, size.height * (0.7f - desplazamiento * 0.05f)),
-            size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()),
+        // Subtítulos de Jinx, abajo y encima de todo. No interceptan toques.
+        BurbujaJinx(
+            texto = jinxDice?.takeIf { jinxActivo },
+            acento = paleta.acento,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 120.dp),
         )
     }
 }
-
 
 /** Segundos que tarda el disco en dar una vuelta al reproducir. */
 private const val SEG_POR_VUELTA = 10f
@@ -1055,9 +997,27 @@ private fun SeekBar(
     }
 }
 
-/** Sustituye a la barra de progreso cuando lo que suena es una emisora. */
+/**
+ * Sustituye a la barra de progreso cuando lo que suena es una emisora. Durante un
+ * corte de Caimán FM dice qué suena ("ANUNCIO · Tacos El Pantano"); "siguiente" lo
+ * salta y vuelve a la música.
+ */
 @Composable
 private fun LiveIndicator(acento: Color) {
+    val clip by com.sweetcode.viby.radio.CaimanAlAire.clip.collectAsStateWithLifecycle()
+    clip?.let { c ->
+        Text(
+            text = "${c.etiqueta} · ${c.titulo}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = acento,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,

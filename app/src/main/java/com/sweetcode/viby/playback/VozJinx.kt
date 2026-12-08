@@ -1,0 +1,227 @@
+package com.sweetcode.viby.playback
+
+import android.content.Context
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import com.sweetcode.viby.data.Jinx
+import com.sweetcode.viby.ia.ClaudeIA
+import com.sweetcode.viby.ia.ClavesIA
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalTime
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.random.Random
+
+/** Una canción, tal como la conoce el servicio de audio: título y artista. */
+data class PistaJinx(val titulo: String, val artista: String)
+
+/**
+ * Lo que dice Jinx y con qué voz.
+ *
+ * - **Qué dice**: con API key de Claude, una frase nueva cada vez sobre la canción
+ *   que terminó y la que sigue. Sin ella (o si falla), frases propias que mezclan
+ *   los mismos datos, para que el modo funcione sin configurar nada.
+ * - **Con qué voz**: con ElevenLabs configurado, la voz que hiciste allí. Si no hay
+ *   clave, se acabaron los créditos o falla la red, la voz del teléfono.
+ */
+class VozJinx(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val dir = File(appContext.cacheDir, "jinx_voz").apply { mkdirs() }
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    private var tts: TextToSpeech? = null
+    private var ttsListo: CompletableDeferred<Boolean>? = null
+
+    /** Últimas frases dichas, para pedirle a Claude que no se repita. */
+    private val recientes = ArrayDeque<String>()
+
+    // ------------------------------------------------------------------ guion
+
+    /** La frase para el paso de [anterior] a [siguiente]. */
+    suspend fun frase(anterior: PistaJinx?, siguiente: PistaJinx): String {
+        val texto = if (ClavesIA.hayClaude) {
+            runCatching { fraseDeClaude(anterior, siguiente) }
+                .onFailure { Jinx.avisar(it.message) }
+                .getOrNull()
+        } else null
+        val final = texto?.takeIf { it.isNotBlank() } ?: fraseEnlatada(anterior, siguiente)
+        recientes.addLast(final)
+        while (recientes.size > 6) recientes.removeFirst()
+        return final
+    }
+
+    private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx): String {
+        val hora = LocalTime.now().let { "%02d:%02d".format(it.hour, it.minute) }
+        val usuario = buildString {
+            anterior?.let { append("Acaba de sonar: «${it.titulo}» de ${it.artista}.\n") }
+            append("Lo que sigue: «${siguiente.titulo}» de ${siguiente.artista}.\n")
+            append("Hora del oyente: $hora.\n")
+            if (recientes.isNotEmpty()) {
+                append("Lo que ya dijiste hace poco (no lo repitas ni empieces igual):\n")
+                recientes.forEach { append("- ").append(it).append('\n') }
+            }
+        }
+        return ClaudeIA.texto(SISTEMA, usuario)
+            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+            .trim('"', '«', '»', ' ')
+            .take(320)
+    }
+
+    private fun fraseEnlatada(anterior: PistaJinx?, siguiente: PistaJinx): String {
+        val s = "«${siguiente.titulo}» de ${siguiente.artista}"
+        val conAnterior = anterior?.let { a ->
+            listOf(
+                "¡Eso fue «${a.titulo}»! Ni respires, que ahora va $s.",
+                "«${a.titulo}» de ${a.artista}, qué joyita. Y para no aburrirnos: $s.",
+                "Ya estuvo de ${a.artista}. ¿Listo? Sube el volumen, que viene $s.",
+            )
+        } ?: emptyList()
+        val solas = listOf(
+            "Aquí Jinx, secuestrando tus audífonos otra vez. Ahí te va $s.",
+            "Si alguien pregunta, tú no me viste. Suena $s.",
+            "Tres, dos, uno… ¡kabum! $s.",
+            "Esto se va a poner bueno: $s. No me lo agradezcas.",
+        )
+        return (conAnterior + solas).random()
+    }
+
+    // ------------------------------------------------------------------ voz
+
+    /** Convierte [texto] en un archivo de audio. null si no hubo forma. */
+    suspend fun sintetizar(texto: String): File? {
+        limpiarViejos()
+        if (ClavesIA.hayEleven) {
+            val r = runCatching { eleven(texto) }
+            r.getOrNull()?.let {
+                Jinx.avisar(null)
+                return it
+            }
+            Jinx.avisar(r.exceptionOrNull()?.message ?: "ElevenLabs no respondió: Jinx usa la voz del teléfono.")
+        }
+        return sistema(texto)
+    }
+
+    private suspend fun eleven(texto: String): File = withContext(Dispatchers.IO) {
+        val voz = ClavesIA.vozEleven.value
+        val cuerpo = JSONObject()
+            .put("text", texto)
+            .put("model_id", "eleven_multilingual_v2")
+            .put(
+                "voice_settings",
+                JSONObject()
+                    .put("stability", 0.35)
+                    .put("similarity_boost", 0.8)
+                    .put("style", 0.55)
+                    .put("use_speaker_boost", true),
+            )
+        val req = Request.Builder()
+            .url("https://api.elevenlabs.io/v1/text-to-speech/$voz?output_format=mp3_44100_128")
+            .header("xi-api-key", ClavesIA.eleven.value)
+            .header("Accept", "audio/mpeg")
+            .post(cuerpo.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) {
+                val detalle = r.body?.string().orEmpty()
+                throw IllegalStateException(
+                    when {
+                        "quota" in detalle.lowercase() ->
+                            "Se acabaron tus créditos de ElevenLabs: Jinx usa la voz del teléfono hasta que se renueven."
+                        r.code == 401 -> "La clave de ElevenLabs no es válida: Jinx usa la voz del teléfono."
+                        r.code == 404 || r.code == 400 && "voice" in detalle.lowercase() ->
+                            "ElevenLabs no encontró esa voz (revisa el voice ID): Jinx usa la voz del teléfono."
+                        else -> "ElevenLabs falló (${r.code}): Jinx usa la voz del teléfono."
+                    }
+                )
+            }
+            val archivo = File(dir, "eleven_${System.currentTimeMillis()}.mp3")
+            r.body?.byteStream()?.use { entrada -> archivo.outputStream().use { entrada.copyTo(it) } }
+                ?: throw IllegalStateException("ElevenLabs no mandó audio.")
+            archivo
+        }
+    }
+
+    /** Voz del sistema (TextToSpeech) escrita a un archivo, para sonar igual que la otra. */
+    private suspend fun sistema(texto: String): File? {
+        val motor = motorTts() ?: return null
+        val archivo = File(dir, "tts_${System.currentTimeMillis()}.wav")
+        val id = "jinx_${Random.nextLong()}"
+        val listo = CompletableDeferred<Boolean>()
+        motor.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { if (utteranceId == id) listo.complete(true) }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { if (utteranceId == id) listo.complete(false) }
+            override fun onError(utteranceId: String?, errorCode: Int) { if (utteranceId == id) listo.complete(false) }
+        })
+        val ok = withContext(Dispatchers.Main) {
+            motor.synthesizeToFile(texto, Bundle(), archivo, id) == TextToSpeech.SUCCESS
+        }
+        if (!ok) return null
+        val terminado = withTimeoutOrNull(20_000) { listo.await() } ?: false
+        return archivo.takeIf { terminado && it.exists() && it.length() > 0 }
+    }
+
+    private suspend fun motorTts(): TextToSpeech? {
+        tts?.let { motor -> return if (ttsListo?.await() == true) motor else null }
+        val listo = CompletableDeferred<Boolean>()
+        ttsListo = listo
+        val motor = withContext(Dispatchers.Main) {
+            TextToSpeech(appContext) { estado -> listo.complete(estado == TextToSpeech.SUCCESS) }
+        }
+        tts = motor
+        if (withTimeoutOrNull(10_000) { listo.await() } != true) return null
+        withContext(Dispatchers.Main) {
+            val mx = Locale("es", "MX")
+            if (motor.setLanguage(mx) < TextToSpeech.LANG_AVAILABLE) motor.setLanguage(Locale("es"))
+            // Un poco más aguda y rápida: suena más a travesura que a navegador del coche.
+            motor.setPitch(1.25f)
+            motor.setSpeechRate(1.08f)
+        }
+        return motor
+    }
+
+    private fun limpiarViejos() {
+        val archivos = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        archivos.drop(20).forEach { it.delete() }
+    }
+
+    fun liberar() {
+        runCatching { tts?.shutdown() }
+        tts = null
+    }
+
+    private companion object {
+        val SISTEMA = """
+            Eres Jinx, la locutora de una app de música que también se llama Jinx.
+            Personalidad: traviesa, caótica, juguetona y un poco descarada, con humor
+            ácido pero cariñoso con quien escucha. Hablas español mexicano casual.
+
+            Entre canción y canción dices UNA intervención corta, como locutora de radio:
+            comentas la canción que acaba de sonar y/o presentas la que sigue. Varía:
+            a veces un chiste, a veces un reto al oyente, a veces un dato curioso de la
+            canción o del artista (solo si estás segura de que es cierto), a veces una
+            ocurrencia sobre la hora del día.
+
+            Reglas:
+            - Máximo dos oraciones y menos de 220 caracteres: se va a decir en voz alta.
+            - Menciona el nombre de la canción que sigue o de su artista.
+            - Sin emojis, hashtags, acotaciones entre paréntesis ni comillas alrededor.
+            - Responde solo con lo que vas a decir.
+        """.trimIndent()
+    }
+}

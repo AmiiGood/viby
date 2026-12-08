@@ -9,8 +9,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.sweetcode.viby.data.CrossfadeAjuste
-import com.sweetcode.viby.data.Jinx
-import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -57,18 +55,6 @@ class CrossfadeEngine(
      *  el `finally` solo limpia si sigue siendo el suyo, para no pisar un fundido nuevo. */
     private var fadeGen = 0
 
-    // --- Modo Jinx (caos): parámetros aleatorios por pista ---
-    /** En caos, a los cuántos ms de la pista Jinx se impacienta y la corta. */
-    private var pacienciaMs = Long.MAX_VALUE
-    /** En caos, duración del fundido para esta pista (aleatoria). */
-    private var fadeMsPista = 6_000L
-
-    /** Reparte caos nuevo para la pista actual (se llama en cada cambio de pista). */
-    private fun sortearCaos() {
-        pacienciaMs = CAOS_PACIENCIA_MIN + Random.nextLong(CAOS_PACIENCIA_RANGO)
-        fadeMsPista = CAOS_FADE_MIN + Random.nextLong(CAOS_FADE_RANGO)
-    }
-
     fun iniciar() {
         a.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -76,8 +62,6 @@ class CrossfadeEngine(
                 // Cualquier otra (salto manual, fin natural sin alcanzar el fundido)
                 // corta el fundido en curso y restaura el volumen.
                 if (transicionNuestra) transicionNuestra = false else abortar()
-                // Nueva pista: reparte caos fresco (paciencia + duración de fundido).
-                sortearCaos()
             }
         })
         monitorJob = scope.launch {
@@ -88,15 +72,15 @@ class CrossfadeEngine(
         }
     }
 
-    /** ¿Hay un fundido sonando ahora mismo? (el motor de caos no se mete si sí). */
+    /** ¿Hay un fundido sonando ahora mismo? (la locutora espera a que acabe). */
     val fundiendo: Boolean get() = fadeJob?.isActive == true
 
     /**
-     * Lo pone el servicio: dice si el motor de caos está en plena travesura. Mientras
-     * tanto no se arranca ningún fundido: los dos tocan el volumen de [a] y pisarse
-     * es justo lo que dejaba sonando una canción distinta a la que se ve.
+     * Lo pone el servicio: dice si la locutora de Jinx está hablando. Mientras tanto
+     * no se arranca ningún fundido: los dos tocan el volumen de [a] y pisarse es
+     * justo lo que dejaba sonando una canción distinta a la que se ve.
      */
-    var caosOcupado: () -> Boolean = { false }
+    var locutoraOcupada: () -> Boolean = { false }
 
     /** Plan del próximo cruce para la pista actual, o null si no habrá cruce. */
     private class Plan(val id: String, val uri: Uri, val fade: Long, val cruce: Long)
@@ -111,18 +95,13 @@ class CrossfadeEngine(
         val dur = a.duration
         if (dur == C.TIME_UNSET || dur < MIN_DUR_MS) return null
 
-        val caos = Jinx.activo.value
         val segs = CrossfadeAjuste.segundos.value
-        // En caos el crossfade siempre va (con duración aleatoria por pista); fuera de
-        // caos, solo si el usuario activó el fundido en Ajustes.
-        if (!caos && segs <= 0) return null
+        // Solo si el usuario activó el fundido en Ajustes.
+        if (segs <= 0) return null
 
-        val fade = (if (caos) fadeMsPista else segs * 1000L).coerceIn(STEP_MS, dur / 2)
-        // Punto de cruce: fin normal es "fade" ms antes del final. En caos, Jinx se
-        // impacienta y puede cortar la pista mucho antes (pero nunca después del fin).
-        val finNormal = dur - fade
-        val cruce = if (caos) minOf(pacienciaMs, finNormal) else finNormal
-        return Plan(item.mediaId, uri, fade, cruce)
+        val fade = (segs * 1000L).coerceIn(STEP_MS, dur / 2)
+        // Punto de cruce: "fade" ms antes del final.
+        return Plan(item.mediaId, uri, fade, dur - fade)
     }
 
     /** Milisegundos hasta el próximo cruce (Long.MAX_VALUE si no habrá cruce). */
@@ -134,7 +113,7 @@ class CrossfadeEngine(
     /** Decide, en cada vuelta, si toca pre-cargar [b] o arrancar ya el fundido. */
     private fun intentar() {
         if (fadeJob?.isActive == true) return
-        if (caosOcupado()) return
+        if (locutoraOcupada()) return
         if (!a.isPlaying) return
         val p = plan() ?: return
 
@@ -322,11 +301,5 @@ class CrossfadeEngine(
         private const val ARRANQUE_EXTRA_MS = 60L
         /** Canciones más cortas que esto no se funden (no vale la pena). */
         private const val MIN_DUR_MS = 20_000L
-
-        // Modo Jinx: paciencia (cuándo corta la pista) y duración del fundido, aleatorias.
-        private const val CAOS_PACIENCIA_MIN = 45_000L   // nunca corta antes de 45 s
-        private const val CAOS_PACIENCIA_RANGO = 90_000L // ...y hasta 2:15 (o el fin)
-        private const val CAOS_FADE_MIN = 2_500L
-        private const val CAOS_FADE_RANGO = 7_000L       // fundidos de 2.5 a 9.5 s
     }
 }

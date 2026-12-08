@@ -1,0 +1,257 @@
+package com.sweetcode.viby.playback
+
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import com.sweetcode.viby.data.Jinx
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
+import kotlin.coroutines.resume
+
+/**
+ * Modo Jinx: la locutora que habla entre canciones.
+ *
+ * Cada N canciones (según [com.sweetcode.viby.data.FrecuenciaJinx]), al empezar la
+ * siguiente, baja la música, Jinx dice su frase encima de la intro y la música
+ * vuelve a subir, como un locutor de radio. La frase se prepara durante la canción
+ * anterior (Claude + voz pueden tardar unos segundos) para que llegue a tiempo.
+ *
+ * Solo con tu música local: la radio ya tiene sus locutores.
+ * Reglas para no pisar al crossfade: espera a que termine el fundido antes de bajar
+ * la música, y mientras habla el crossfade no arranca ([hablando]).
+ */
+@UnstableApi
+class LocutoraJinx(
+    private val context: Context,
+    private val a: ExoPlayer,
+    private val scope: CoroutineScope,
+    private val crossfade: CrossfadeEngine,
+) {
+    private val voz = VozJinx(context)
+    private var v: ExoPlayer? = null
+
+    /** Jinx está hablando (el crossfade lo consulta para no pisarla). */
+    @Volatile
+    var hablando = false
+        private set
+
+    private class Preparado(val haciaId: String, val texto: String, val archivo: File)
+
+    private var preparado: Preparado? = null
+    private var preparandoHacia: String? = null
+    private var prepJob: Job? = null
+    private var hablaJob: Job? = null
+
+    private var contador = 0
+    private var pistaActual: PistaJinx? = null
+    private var inicioPista = SystemClock.elapsedRealtime()
+
+    fun iniciar() {
+        pistaActual = a.currentMediaItem?.pista()
+        a.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                alCambiar(mediaItem, reason)
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // En pausa Jinx se calla (y no retoma a media frase).
+                if (!playWhenReady) cortar()
+            }
+        })
+        scope.launch {
+            Jinx.activo.collect { activo ->
+                if (activo) prepararSiToca() else {
+                    cortar()
+                    prepJob?.cancel()
+                    preparado = null
+                    contador = 0
+                }
+            }
+        }
+    }
+
+    private fun alCambiar(item: MediaItem?, reason: Int) {
+        // Los metadatos de la radio también pasan por aquí: misma pista, nada que hacer.
+        val nueva = item?.pista()
+        if (item?.mediaId != null && item.mediaId == idActual) return
+        idActual = item?.mediaId
+
+        cortar()
+        val previa = pistaActual
+        pistaActual = nueva
+        val escuchado = SystemClock.elapsedRealtime() - inicioPista
+        inicioPista = SystemClock.elapsedRealtime()
+
+        if (!Jinx.activo.value || item == null || nueva == null || !esLocal(item)) return
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+        // Saltando canciones a mano no se cuenta: Jinx habla cuando de verdad se escucha.
+        val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || escuchado >= ESCUCHA_MINIMA_MS
+        if (natural) {
+            contador++
+            if (contador >= Jinx.frecuencia.value.cada) {
+                contador = 0
+                hablar(item.mediaId, previa, nueva)
+            }
+        }
+        prepararSiToca()
+    }
+
+    private var idActual: String? = a.currentMediaItem?.mediaId
+
+    /** Si en el próximo cambio le toca hablar, deja la frase lista desde ya. */
+    private fun prepararSiToca() {
+        if (!Jinx.activo.value) return
+        if (contador + 1 < Jinx.frecuencia.value.cada) return
+        val i = a.nextMediaItemIndex
+        if (i == C.INDEX_UNSET) return
+        val siguiente = a.getMediaItemAt(i)
+        if (!esLocal(siguiente)) return
+        val hacia = siguiente.mediaId
+        if (preparado?.haciaId == hacia || (preparandoHacia == hacia && prepJob?.isActive == true)) return
+        val desde = pistaActual
+        val pista = siguiente.pista() ?: return
+        prepJob?.cancel()
+        preparandoHacia = hacia
+        prepJob = scope.launch {
+            val texto = voz.frase(desde, pista)
+            val archivo = voz.sintetizar(texto) ?: return@launch
+            preparado = Preparado(hacia, texto, archivo)
+        }
+    }
+
+    private fun hablar(id: String, previa: PistaJinx?, actual: PistaJinx) {
+        hablaJob?.cancel()
+        hablaJob = scope.launch {
+            // Lo ideal: la frase ya está hecha. Si se está haciendo, se espera; si no
+            // (saltaste a otra canción), se hace ahora y se dice si aún hay intro.
+            if (preparado?.haciaId != id && preparandoHacia == id) prepJob?.join()
+            val p = preparado?.takeIf { it.haciaId == id } ?: run {
+                val texto = voz.frase(previa, actual)
+                voz.sintetizar(texto)?.let { Preparado(id, texto, it) }
+            } ?: return@launch
+            preparado = null
+            if (a.currentMediaItem?.mediaId != id) return@launch
+            // Que el fundido de entrada termine antes de bajar la música.
+            var espera = 0L
+            while (crossfade.fundiendo && espera < FUNDIDO_MAX_MS) {
+                delay(100)
+                espera += 100
+            }
+            if (a.currentMediaItem?.mediaId != id || a.currentPosition > INTRO_MAX_MS) return@launch
+            if (!a.playWhenReady) return@launch
+            decir(p)
+        }
+    }
+
+    private suspend fun decir(p: Preparado) {
+        val reproductor = obtenerV()
+        var oyente: Player.Listener? = null
+        hablando = true
+        try {
+            rampa(VOLUMEN_DEBAJO, BAJADA_MS)
+            reproductor.volume = 1f
+            reproductor.setMediaItem(MediaItem.fromUri(Uri.fromFile(p.archivo)))
+            reproductor.prepare()
+            reproductor.play()
+            Jinx.decir(p.texto)
+            suspendCancellableCoroutine { cont ->
+                val suyo = object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_ENDED && cont.isActive) cont.resume(Unit)
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                }
+                oyente = suyo
+                reproductor.addListener(suyo)
+            }
+            hablando = false
+            rampa(1f, SUBIDA_MS)
+        } finally {
+            oyente?.let { reproductor.removeListener(it) }
+            runCatching { reproductor.stop() }
+            Jinx.decir(null)
+            if (hablando) {
+                hablando = false
+                // Cortada a media frase (salto, pausa): la música vuelve ya, salvo que
+                // el crossfade esté manejando el volumen.
+                if (!crossfade.fundiendo) a.volume = 1f
+            }
+        }
+    }
+
+    /** Calla a Jinx de inmediato. */
+    private fun cortar() {
+        hablaJob?.cancel()
+        hablaJob = null
+    }
+
+    private suspend fun rampa(hasta: Float, ms: Long) {
+        val desde = a.volume
+        val pasos = 15
+        for (i in 1..pasos) {
+            a.volume = desde + (hasta - desde) * i / pasos
+            delay(ms / pasos)
+        }
+        a.volume = hasta
+    }
+
+    private fun esLocal(item: MediaItem): Boolean {
+        val esquema = item.localConfiguration?.uri?.scheme
+        return esquema != "http" && esquema != "https"
+    }
+
+    private fun MediaItem.pista(): PistaJinx? {
+        val t = mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: return null
+        val ar = mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: "alguien misterioso"
+        return PistaJinx(t, ar)
+    }
+
+    private fun obtenerV(): ExoPlayer {
+        v?.let { return it }
+        return ExoPlayer.Builder(context)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                    .build(),
+                /* handleAudioFocus = */ false, // el foco lo lleva el principal
+            )
+            .build()
+            .also { v = it }
+    }
+
+    fun liberar() {
+        cortar()
+        prepJob?.cancel()
+        runCatching { v?.release() }
+        v = null
+        voz.liberar()
+        Jinx.decir(null)
+    }
+
+    private companion object {
+        /** Volumen de la música mientras habla Jinx. */
+        const val VOLUMEN_DEBAJO = 0.25f
+        const val BAJADA_MS = 350L
+        const val SUBIDA_MS = 700L
+        /** Si la canción ya avanzó más que esto, la frase llega tarde y no se dice. */
+        const val INTRO_MAX_MS = 35_000L
+        const val FUNDIDO_MAX_MS = 15_000L
+        /** Lo mínimo escuchado para que un salto a mano cuente como canción. */
+        const val ESCUCHA_MINIMA_MS = 25_000L
+    }
+}

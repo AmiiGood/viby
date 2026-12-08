@@ -1,79 +1,70 @@
 package com.sweetcode.viby.data
 
-import com.sweetcode.viby.model.Song
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
+import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Qué tan seguido hace travesuras Jinx. */
-enum class NivelJinx(
+/** Qué tan seguido habla Jinx entre canciones. */
+enum class FrecuenciaJinx(
     val etiqueta: String,
     val descripcion: String,
-    /** Espera mínima y máxima entre travesuras. */
-    val esperaMinMs: Long,
-    val esperaMaxMs: Long,
-    /** Probabilidad de encadenar otra travesura casi de inmediato. */
-    val encadenar: Float,
+    /** Habla cada tantas canciones. */
+    val cada: Int,
 ) {
-    TRAVIESO("Travieso", "Una travesura cada minuto, más o menos", 45_000, 80_000, 0f),
-    DESQUICIADO("Desquiciado", "Cada 20 a 35 segundos", 18_000, 35_000, 0.1f),
-    SHIMMER("Shimmer", "Cada 10 segundos, y se encadenan", 7_000, 14_000, 0.4f),
+    PLATICADORA("Platicadora", "Habla entre todas las canciones", 1),
+    NORMAL("Normal", "Cada dos canciones", 2),
+    TRANQUILA("Tranquila", "De vez en cuando, cada cuatro", 4),
 }
 
 /**
- * Lo que el motor de caos le cuenta a la pantalla, para que reaccione en el momento
- * justo (el flash del drop llega cuando vuelve la música, no cuando empieza).
- */
-sealed interface EventoJinx {
-    /** Empieza una travesura: se pinta su nombre como grafiti. */
-    data class Travesura(val nombre: String) : EventoJinx
-    /** Fishbones: la música se corta (la pantalla se oscurece). */
-    object Carga : EventoJinx
-    /** Fishbones: la música vuelve de golpe (flash, temblor, vibración). */
-    object Boom : EventoJinx
-    /** Pow-Pow: un disparo del stutter. */
-    object Disparo : EventoJinx
-    /** Chompers: una mordida de silencio. */
-    object Mordida : EventoJinx
-    /** Cameo: otra canción se cuela encima. */
-    data class CameoInicio(val song: Song) : EventoJinx
-    object CameoFin : EventoJinx
-}
-
-/**
- * Modo Jinx: el reproductor se suelta a hacer locuras.
+ * Modo Jinx: una locutora que habla entre tus canciones, como en la radio.
  *
  * Objeto de proceso (como [Conectividad] / [CrossfadeAjuste]) para que lo lean por
- * igual la UI y el servicio de audio. No se persiste: arranca apagado en cada
- * sesión —el caos es para cuando se pide, no para llevarse una sorpresa al abrir.
+ * igual la UI y el servicio de audio. El modo y la frecuencia se recuerdan.
  */
 object Jinx {
+    private const val PREFS = "viby_jinx"
+    private const val K_ACTIVO = "activo"
+    private const val K_FRECUENCIA = "frecuencia"
+
+    private var prefs: SharedPreferences? = null
+
     private val _activo = MutableStateFlow(false)
     val activo: StateFlow<Boolean> = _activo.asStateFlow()
 
-    private val _nivel = MutableStateFlow(NivelJinx.DESQUICIADO)
-    val nivel: StateFlow<NivelJinx> = _nivel.asStateFlow()
+    private val _frecuencia = MutableStateFlow(FrecuenciaJinx.NORMAL)
+    val frecuencia: StateFlow<FrecuenciaJinx> = _frecuencia.asStateFlow()
 
-    private val _eventos = MutableSharedFlow<EventoJinx>(
-        extraBufferCapacity = 16,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-    val eventos: SharedFlow<EventoJinx> = _eventos.asSharedFlow()
+    private val _diciendo = MutableStateFlow<String?>(null)
+    /** Lo que Jinx está diciendo ahora mismo (para los subtítulos), o null. */
+    val diciendo: StateFlow<String?> = _diciendo.asStateFlow()
 
-    /**
-     * Biblioteca visible, para elegir de dónde salen los cameos. La pone el
-     * ViewModel; el servicio no sabe qué hay en la biblioteca, solo en la cola.
-     */
-    @Volatile
-    var biblioteca: List<Song> = emptyList()
+    private val _aviso = MutableStateFlow<String?>(null)
+    /** Último problema con la voz o con Claude, para enseñarlo en Ajustes. */
+    val aviso: StateFlow<String?> = _aviso.asStateFlow()
 
-    fun set(valor: Boolean) { _activo.value = valor }
+    fun init(ctx: Context) {
+        if (prefs != null) return
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs = p
+        _activo.value = p.getBoolean(K_ACTIVO, false)
+        _frecuencia.value = runCatching { FrecuenciaJinx.valueOf(p.getString(K_FRECUENCIA, null)!!) }
+            .getOrDefault(FrecuenciaJinx.NORMAL)
+    }
 
-    fun setNivel(valor: NivelJinx) { _nivel.value = valor }
+    fun set(valor: Boolean) {
+        _activo.value = valor
+        prefs?.edit()?.putBoolean(K_ACTIVO, valor)?.apply()
+    }
 
-    fun emitir(evento: EventoJinx) { _eventos.tryEmit(evento) }
+    fun setFrecuencia(valor: FrecuenciaJinx) {
+        _frecuencia.value = valor
+        prefs?.edit()?.putString(K_FRECUENCIA, valor.name)?.apply()
+    }
+
+    fun decir(texto: String?) { _diciendo.value = texto }
+
+    fun avisar(texto: String?) { _aviso.value = texto }
 }

@@ -1,27 +1,30 @@
 package com.sweetcode.viby.model
 
 /**
- * Una emisora de radio por internet.
+ * Lo que suena cuando se escucha Caimán FM: la estación y la radio real que la
+ * alimenta en este momento.
  *
  * A diferencia de [Song], no tiene duración ni permite buscar dentro: es un stream
  * continuo. La UI usa eso para esconder la barra de progreso y los controles que
  * no aplican.
  */
 data class Station(
-    val id: String,          // stationuuid de Radio Browser
+    /** mediaId en el reproductor: `caiman:<slug>:<radioId>`. */
+    val id: String,
+    val slug: String,
+    /** Nombre de la estación de Caimán FM ("Pantano Pop"). */
     val name: String,
     val streamUrl: String,
-    val faviconUrl: String,  // vacío si la emisora no publica logo
-    val country: String,
-    val tags: List<String>,
-    val codec: String,       // MP3, AAC...
-    val bitrate: Int,        // kbps; 0 si la emisora no lo declara
+    /** Portada de la estación; vacío si no tiene. */
+    val faviconUrl: String,
+    /** Radio real que suena ahora ("LOS40 Classic"): la música es de ellos. */
+    val radio: String,
+    val lema: String,
+    val locutor: String,
+    /** Página de la radio que suena, para darle crédito. */
+    val sitio: String?,
 ) {
-    /** Línea secundaria para las listas: "México · rock, pop · 128 kbps". */
+    /** Línea secundaria: "LOS40 Classic · Pop en español de los 80 y 90". */
     val subtitle: String
-        get() = listOf(
-            country,
-            tags.take(3).joinToString(", "),
-            if (bitrate > 0) "$bitrate kbps" else "",
-        ).filter { it.isNotBlank() }.joinToString(" · ")
+        get() = listOf(radio, lema).filter { it.isNotBlank() }.joinToString(" · ")
 }

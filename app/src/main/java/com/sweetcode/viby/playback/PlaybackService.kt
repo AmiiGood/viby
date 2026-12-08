@@ -51,7 +51,8 @@ class PlaybackService : MediaSessionService() {
     private val artwork by lazy { NowPlayingArtwork(applicationContext) }
     private var artworkJob: Job? = null
     private var crossfade: CrossfadeEngine? = null
-    private var caos: CaosEngine? = null
+    private var caiman: CaimanEngine? = null
+    private var locutora: LocutoraJinx? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -101,11 +102,13 @@ class PlaybackService : MediaSessionService() {
         // Crossfade real: usa el motor principal (entra) + uno desechable (sale).
         val fundido = CrossfadeEngine(applicationContext, player, scope).also { it.iniciar() }
         crossfade = fundido
-        // Modo Jinx: travesuras en vivo. Mientras hace una, el crossfade espera
-        // (los dos manejan el volumen del motor principal y no pueden pisarse).
-        caos = CaosEngine(applicationContext, player, scope, fundido).also { motor ->
-            fundido.caosOcupado = { motor.ocupado }
-            motor.iniciar()
+        // Caimán FM: locutores, anuncios y cortes encima de la radio real.
+        caiman = CaimanEngine(applicationContext, player, scope).also { it.iniciar() }
+        // Modo Jinx: la locutora habla entre canciones. Mientras habla, el crossfade
+        // espera (los dos manejan el volumen del motor principal y no pueden pisarse).
+        locutora = LocutoraJinx(applicationContext, player, scope, fundido).also { voz ->
+            fundido.locutoraOcupada = { voz.hablando }
+            voz.iniciar()
         }
     }
 
@@ -278,6 +281,8 @@ class PlaybackService : MediaSessionService() {
         val player = mediaSession?.player ?: return
         val uri = player.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
         if (!uri.startsWith("http")) return
+        // Las radios de Caimán FM tienen suplentes: de eso se encarga su motor.
+        if (caiman?.activo() == true) return
         if (streamRetries >= MAX_STREAM_RETRIES) return
         streamRetries++
         scope.launch {
@@ -343,7 +348,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        caos?.liberar()
+        caiman?.liberar()
+        locutora?.liberar()
         crossfade?.liberar()
         scope.cancel()
         mediaSession?.run {

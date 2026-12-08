@@ -99,6 +99,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.navigation.compose)
@@ -108,6 +109,8 @@ dependencies {
     implementation(libs.jaudiotagger)
     implementation(libs.glance.appwidget)
     implementation(libs.androidx.palette)
+    // Claude: playlists con IA y las líneas de Jinx (la API key la pone el usuario).
+    implementation(libs.anthropic.java)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
