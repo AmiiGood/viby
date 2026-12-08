@@ -119,11 +119,30 @@ class VozJinx(context: Context) {
         return sistema(texto)
     }
 
+    /**
+     * Pide la voz forzando español: con el modelo multilingüe ElevenLabs adivina el
+     * idioma por el texto y, con títulos de canciones en inglés, a veces se iba al
+     * inglés. Flash v2.5 deja fijar el idioma (y gasta la mitad de créditos). Si
+     * ElevenLabs no acepta ese modelo o el idioma, se vuelve al multilingüe.
+     */
     private suspend fun eleven(texto: String): File = withContext(Dispatchers.IO) {
+        if (!sinIdiomaFijo) {
+            try {
+                return@withContext elevenCon(texto, MODELO_ES, "es")
+            } catch (e: ErrorEleven) {
+                if (!e.porModelo) throw e
+                sinIdiomaFijo = true
+            }
+        }
+        elevenCon(texto, MODELO_RESPALDO, null)
+    }
+
+    private fun elevenCon(texto: String, modelo: String, idioma: String?): File {
         val voz = ClavesIA.vozEleven.value
         val cuerpo = JSONObject()
             .put("text", texto)
-            .put("model_id", "eleven_multilingual_v2")
+            .put("model_id", modelo)
+            .apply { if (idioma != null) put("language_code", idioma) }
             .put(
                 "voice_settings",
                 JSONObject()
@@ -138,7 +157,7 @@ class VozJinx(context: Context) {
             .header("Accept", "audio/mpeg")
             .post(cuerpo.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        http.newCall(req).execute().use { r ->
+        return http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) {
                 val crudo = r.body?.string().orEmpty()
                 val detalle = crudo.lowercase()
@@ -152,6 +171,9 @@ class VozJinx(context: Context) {
                     }
                 }.getOrDefault("").take(160)
                 throw when {
+                    idioma != null && (r.code == 400 || r.code == 422) && "api_key" !in detalle &&
+                        ("language" in detalle || "model" in detalle) ->
+                        ErrorEleven("ElevenLabs no aceptó fijar el idioma.", 0, porModelo = true)
                     "quota" in detalle || "credits" in detalle -> ErrorEleven(
                         "Se acabaron tus créditos de ElevenLabs: Jinx usa la voz del teléfono hasta que se renueven.",
                         PAUSA_LARGA_MS,
@@ -232,7 +254,11 @@ class VozJinx(context: Context) {
         tts = null
     }
 
-    private class ErrorEleven(mensaje: String, val pausaMs: Long) : Exception(mensaje)
+    private class ErrorEleven(
+        mensaje: String,
+        val pausaMs: Long,
+        val porModelo: Boolean = false,
+    ) : Exception(mensaje)
 
     private fun firmaEleven() = ClavesIA.eleven.value + "|" + ClavesIA.vozEleven.value
 
@@ -249,6 +275,12 @@ class VozJinx(context: Context) {
         /** Pausa de ElevenLabs tras un fallo: clave+voz → hasta cuándo. Del proceso. */
         @Volatile
         var pausa: Pair<String, Long>? = null
+
+        /** ElevenLabs rechazó fijar el idioma: se usa el multilingüe sin él. */
+        @Volatile
+        var sinIdiomaFijo = false
+        const val MODELO_ES = "eleven_flash_v2_5"
+        const val MODELO_RESPALDO = "eleven_multilingual_v2"
         const val PAUSA_CORTA_MS = 5 * 60_000L
         const val PAUSA_LARGA_MS = 6 * 60 * 60_000L
 
@@ -256,6 +288,8 @@ class VozJinx(context: Context) {
             Eres Jinx, la locutora de una app de música que también se llama Jinx.
             Personalidad: traviesa, caótica, juguetona y un poco descarada, con humor
             ácido pero cariñoso con quien escucha. Hablas español mexicano casual.
+            Siempre respondes en español, aunque la canción o el artista sean en inglés:
+            los títulos se dicen tal cual, pero todo lo demás va en español.
 
             Entre canción y canción dices UNA intervención corta, como locutora de radio:
             comentas la canción que acaba de sonar y/o presentas la que sigue. Varía:
