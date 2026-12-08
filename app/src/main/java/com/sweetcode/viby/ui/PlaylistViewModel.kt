@@ -10,6 +10,12 @@ import com.sweetcode.viby.data.MusicRepository
 import com.sweetcode.viby.data.PlaylistRepository
 import com.sweetcode.viby.model.Playlist
 import com.sweetcode.viby.model.Song
+import com.sweetcode.viby.download.DownloadProgress
+import com.sweetcode.viby.download.DownloadRepository
+import com.sweetcode.viby.download.DownloadStatus
+import com.sweetcode.viby.ia.PendienteIA
+import com.sweetcode.viby.ia.PendientesIA
+import com.sweetcode.viby.ia.PlaylistIA
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +28,10 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = PlaylistRepository(app)
     private val musica = MusicRepository(app)
     private val m3u = M3uExporter(app)
+    private val pendientesIA = PendientesIA(app)
+
+    /** Ya se leyeron las listas del disco (antes de eso no se sabe si una existe). */
+    private var cargadas = false
 
     private val _listas = MutableStateFlow<List<Playlist>>(emptyList())
     val listas: StateFlow<List<Playlist>> = _listas.asStateFlow()
@@ -32,6 +42,7 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
             // Leer el fichero tarda un momento. Si en ese hueco ya se creó algo,
             // se conserva en vez de perderse al llegar lo leído.
             _listas.value = guardadas + _listas.value
+            cargadas = true
             // Las listas hechas antes de que existiera la exportación no tienen
             // fichero; se les crea al arrancar y no cuando se vuelvan a tocar.
             guardadas.filter { it.m3u == null }.forEach { sincronizarM3u(it.id) }
@@ -100,6 +111,34 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
         return nuevas.size
     }
 
+    /**
+     * Mete en sus listas las canciones de playlists IA que ya terminaron de bajar.
+     * Se llama cada vez que cambia la biblioteca (al acabar una descarga se refresca).
+     */
+    fun reconciliarIA(songs: List<Song>) {
+        if (!cargadas || songs.isEmpty()) return
+        val pendientes = pendientesIA.todos()
+        if (pendientes.isEmpty()) return
+        val porId = songs.associateBy { it.id }
+        val estados = DownloadProgress.states.value
+        val ahora = System.currentTimeMillis()
+        val quedan = mutableListOf<PendienteIA>()
+        val listos = LinkedHashMap<String, MutableList<String>>()
+        for (p in pendientes) {
+            if (_listas.value.none { it.id == p.lista }) continue // borraste la lista
+            val encontrada = DownloadRepository.documentoDe(getApplication(), p.url)?.takeIf { it in porId }
+                ?: songs.firstOrNull { PlaylistIA.coincide(it, p.artista, p.titulo) }?.id
+            when {
+                encontrada != null -> listos.getOrPut(p.lista) { mutableListOf() } += encontrada
+                estados[p.url] is DownloadStatus.Error -> Unit // no se pudo bajar: se olvida
+                ahora - p.creado > CADUCIDAD_PENDIENTE_MS -> Unit
+                else -> quedan += p
+            }
+        }
+        if (quedan.size != pendientes.size) pendientesIA.guardar(quedan)
+        listos.forEach { (lista, ids) -> anadir(lista, ids) }
+    }
+
     fun quitar(id: String, songId: String) = aplicar(id) { listas ->
         listas.map {
             if (it.id == id) it.copy(canciones = it.canciones.filterNot { c -> c == songId }) else it
@@ -137,5 +176,10 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
         val actualizadas = _listas.value.map { if (it.id == id) it.copy(m3u = escrito) else it }
         _listas.value = actualizadas
         repo.guardar(actualizadas)
+    }
+
+    private companion object {
+        /** Lo que no bajó en tres días ya no va a bajar solo. */
+        const val CADUCIDAD_PENDIENTE_MS = 3L * 24 * 60 * 60 * 1000
     }
 }

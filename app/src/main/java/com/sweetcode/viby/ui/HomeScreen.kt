@@ -139,6 +139,7 @@ fun HomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenAjustes: () -> Unit,
     listasVm: PlaylistViewModel,
+    onOpenPlaylistIA: () -> Unit = {},
 ) {
     val listas by listasVm.listas.collectAsStateWithLifecycle()
     // Canción que se está guardando en una lista, si hay alguna.
@@ -257,6 +258,7 @@ fun HomeScreen(
                         onAbrir = onOpenPlaylist,
                         onCrear = { nombre -> onOpenPlaylist(listasVm.crear(nombre)) },
                         onAbrirFavoritos = onOpenFavorites,
+                        onCrearConIA = onOpenPlaylistIA,
                     )
                 }
             }
@@ -691,6 +693,7 @@ private fun PlaylistList(
     onAbrir: (String) -> Unit,
     onCrear: (String) -> Unit,
     onAbrirFavoritos: () -> Unit,
+    onCrearConIA: () -> Unit,
 ) {
     var creando by remember { mutableStateOf(false) }
     LazyVerticalGrid(
@@ -748,6 +751,35 @@ private fun PlaylistList(
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        // Playlist con IA: se la pides a Claude y descarga lo que falte.
+        item {
+            Column(Modifier.clickable { onCrearConIA() }) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.tertiaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Crear con IA",
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Pídesela a Claude",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

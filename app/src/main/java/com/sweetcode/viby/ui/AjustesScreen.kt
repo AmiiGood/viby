@@ -11,6 +11,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.sweetcode.viby.data.FrecuenciaJinx
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.SignalCellular4Bar
@@ -39,13 +61,25 @@ fun AjustesScreen(onBack: () -> Unit, vm: AjustesViewModel = viewModel()) {
     val soloWifi by vm.soloConWifi.collectAsStateWithLifecycle()
     val red by vm.red.collectAsStateWithLifecycle()
     val crossfade by vm.crossfade.collectAsStateWithLifecycle()
+    val jinx by vm.jinxActivo.collectAsStateWithLifecycle()
+    val frecuencia by vm.frecuenciaJinx.collectAsStateWithLifecycle()
+    val aviso by vm.avisoJinx.collectAsStateWithLifecycle()
+    val probando by vm.probandoVoz.collectAsStateWithLifecycle()
+    val claveClaude by vm.claveClaude.collectAsStateWithLifecycle()
+    val claveEleven by vm.claveEleven.collectAsStateWithLifecycle()
+    val vozEleven by vm.vozEleven.collectAsStateWithLifecycle()
+    val enlaces = LocalUriHandler.current
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VibyTopBar(title = "Ajustes", onBack = onBack) },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(4.dp))
@@ -115,6 +149,157 @@ fun AjustesScreen(onBack: () -> Unit, vm: AjustesViewModel = viewModel()) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            // ---------------------------------------------------------- Modo Jinx
+            Titulo("Modo Jinx")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Jinx habla entre canciones", fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                }
+                Switch(checked = jinx, onCheckedChange = vm::setJinx)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FrecuenciaJinx.entries.forEach { f ->
+                    FilterChip(
+                        selected = f == frecuencia,
+                        onClick = { vm.setFrecuenciaJinx(f) },
+                        label = { Text(f.etiqueta) },
+                    )
+                }
+            }
+            Text(
+                "Como locutora de radio: baja tu música, comenta lo que sonó y presenta lo " +
+                    "que sigue. ${frecuencia.descripcion}. Solo con tu música; la radio ya trae " +
+                    "sus locutores. Con la API de Claude lo que dice es distinto cada vez; sin " +
+                    "ella usa frases hechas. Con ElevenLabs habla con la voz que elijas; si no, " +
+                    "con la voz del teléfono.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = vm::probarVoz, enabled = !probando) {
+                if (probando) {
+                    CircularProgressIndicator(Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (probando) "Jinx está hablando…" else "Probar la voz de Jinx")
+            }
+            aviso?.let { Aviso(it) }
+
+            // ---------------------------------------------------------- Claves
+            Titulo("Inteligencia artificial")
+            Text(
+                "Tus claves se guardan solo en este teléfono y se usan para hablar " +
+                    "directamente con Claude y ElevenLabs. Cada uso se cobra en tu cuenta.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            CampoClave(
+                etiqueta = "API key de Claude",
+                valor = claveClaude,
+                onCambio = vm::setClaveClaude,
+                ayuda = "Para las playlists con IA y lo que dice Jinx. Créala en console.anthropic.com → API Keys.",
+                onAyuda = { enlaces.openUri("https://console.anthropic.com/settings/keys") },
+            )
+            CampoClave(
+                etiqueta = "API key de ElevenLabs",
+                valor = claveEleven,
+                onCambio = vm::setClaveEleven,
+                ayuda = "La voz de Jinx. En elevenlabs.io → Developers → API Keys.",
+                onAyuda = { enlaces.openUri("https://elevenlabs.io/app/developers/api-keys") },
+            )
+            CampoClave(
+                etiqueta = "Voice ID de ElevenLabs",
+                valor = vozEleven,
+                onCambio = vm::setVozEleven,
+                secreto = false,
+                ayuda = "El ID de la voz que quieres para Jinx (en Voices → ⋯ → Copy voice ID).",
+            )
+            Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun Titulo(texto: String) {
+    Spacer(Modifier.height(8.dp))
+    Text(
+        texto.uppercase(),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
+@Composable
+private fun Aviso(texto: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+        Spacer(Modifier.width(10.dp))
+        Text(texto, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+    }
+}
+
+/** Campo para una clave: oculta por defecto, se guarda al escribir. */
+@Composable
+private fun CampoClave(
+    etiqueta: String,
+    valor: String,
+    onCambio: (String) -> Unit,
+    ayuda: String,
+    secreto: Boolean = true,
+    onAyuda: (() -> Unit)? = null,
+) {
+    var texto by rememberSaveable { mutableStateOf(valor) }
+    var visible by remember { mutableStateOf(false) }
+    Column {
+        OutlinedTextField(
+            value = texto,
+            onValueChange = {
+                texto = it
+                onCambio(it)
+            },
+            label = { Text(etiqueta) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            visualTransformation = if (secreto && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (secreto) KeyboardType.Password else KeyboardType.Ascii,
+                autoCorrectEnabled = false,
+            ),
+            trailingIcon = if (secreto) {
+                {
+                    IconButton(onClick = { visible = !visible }) {
+                        Icon(
+                            if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (visible) "Ocultar" else "Mostrar",
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
+        Text(
+            ayuda,
+            modifier = Modifier
+                .padding(top = 4.dp, start = 4.dp)
+                .then(if (onAyuda != null) Modifier.clickable(onClick = onAyuda) else Modifier),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (onAyuda != null) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

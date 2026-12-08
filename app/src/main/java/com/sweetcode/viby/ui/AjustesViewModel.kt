@@ -6,10 +6,20 @@ import androidx.lifecycle.viewModelScope
 import com.sweetcode.viby.data.Conectividad
 import com.sweetcode.viby.data.CrossfadeAjuste
 import com.sweetcode.viby.data.EstadoRed
+import android.media.MediaPlayer
+import com.sweetcode.viby.data.FrecuenciaJinx
+import com.sweetcode.viby.data.Jinx
+import com.sweetcode.viby.ia.ClavesIA
+import com.sweetcode.viby.playback.PistaJinx
+import com.sweetcode.viby.playback.VozJinx
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Cara de UI del estado de conexión. La verdad vive en [Conectividad] (objeto de
@@ -42,4 +52,67 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
         combine(red, soloConWifi) { r, soloWifi ->
             r.conectado && (!soloWifi || !r.medida)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Conectividad.puedeRedPesada())
+
+    // ------------------------------------------------------------ Modo Jinx
+
+    val jinxActivo: StateFlow<Boolean> = Jinx.activo
+    fun setJinx(valor: Boolean) = Jinx.set(valor)
+
+    val frecuenciaJinx: StateFlow<FrecuenciaJinx> = Jinx.frecuencia
+    fun setFrecuenciaJinx(f: FrecuenciaJinx) = Jinx.setFrecuencia(f)
+
+    /** Último problema con Claude o ElevenLabs (o null si todo bien). */
+    val avisoJinx: StateFlow<String?> = Jinx.aviso
+
+    private val voz by lazy { VozJinx(getApplication()) }
+    private var reproductor: MediaPlayer? = null
+    private var pruebaJob: Job? = null
+
+    private val _probando = MutableStateFlow(false)
+    val probandoVoz: StateFlow<Boolean> = _probando.asStateFlow()
+
+    /** Jinx dice una frase de prueba con la voz configurada. */
+    fun probarVoz() {
+        if (pruebaJob?.isActive == true) return
+        pruebaJob = viewModelScope.launch {
+            _probando.value = true
+            try {
+                voz.reintentarEleven()
+                val texto = voz.frase(null, PistaJinx("tu canción favorita", "quien tú quieras"))
+                val archivo = voz.sintetizar(texto) ?: run {
+                    Jinx.avisar("El teléfono no tiene voz de texto a voz instalada.")
+                    return@launch
+                }
+                reproductor?.release()
+                reproductor = MediaPlayer().apply {
+                    setDataSource(archivo.absolutePath)
+                    setOnCompletionListener { _probando.value = false }
+                    prepare()
+                    start()
+                }
+            } catch (e: Exception) {
+                Jinx.avisar("No se pudo reproducir la prueba: ${e.message}")
+                _probando.value = false
+            } finally {
+                if (reproductor?.isPlaying != true) _probando.value = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ claves de IA
+
+    val claveClaude: StateFlow<String> = ClavesIA.anthropic
+    fun setClaveClaude(v: String) = ClavesIA.setAnthropic(v)
+
+    val claveEleven: StateFlow<String> = ClavesIA.eleven
+    fun setClaveEleven(v: String) = ClavesIA.setEleven(v)
+
+    val vozEleven: StateFlow<String> = ClavesIA.vozEleven
+    fun setVozEleven(v: String) = ClavesIA.setVozEleven(v)
+
+    override fun onCleared() {
+        reproductor?.release()
+        reproductor = null
+        voz.liberar()
+    }
 }

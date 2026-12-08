@@ -36,9 +36,15 @@ descubrir y descargar canciones nuevas desde la propia app.
   `Artista/Álbum/Título.m4a` con tags ID3 + carátula (enriquecido con MusicBrainz),
   en segundo plano con notificación de progreso y sin duplicados.
 - **Descubrir**: recomendaciones de música nueva basadas en tu biblioteca.
-- **Radio**: miles de emisoras de internet vía [Radio Browser](https://www.radio-browser.info/)
-  (catálogo abierto, sin cuenta ni API key). Busca por nombre, filtra por género,
-  guarda favoritas y reconecta sola cuando el stream se corta.
+- **Radio Caimán FM**: las estaciones de [Caimán FM](https://caiman-fm.sweetcode.app),
+  con sus locutores, anuncios y cortes encima de la radio real. Se puede saltar el
+  clip al aire y, si una radio se cae, entra una suplente sola.
+- **Modo Jinx**: una locutora que habla entre tus canciones como en la radio, con
+  subtítulos. Lo que dice lo escribe Claude (con tu API key) y la voz sale de
+  ElevenLabs (con la voz que elijas) o, si no hay, de la voz del teléfono.
+- **Playlists con IA**: pídele a Claude algo como "éxitos de 2000 a 2010"; arma la
+  lista, usa lo que ya tienes y descarga lo que falta, que se va sumando solo.
+  Las claves de Claude y ElevenLabs se ponen en Ajustes y se guardan solo en el teléfono.
 - **Widget de inicio**: carátula, título, artista y controles anterior/pausa/siguiente,
   con el color tomado de la portada que suena.
 
@@ -46,7 +52,7 @@ descubrir y descargar canciones nuevas desde la propia app.
 
 Kotlin · Jetpack Compose (Material 3) · Media3/ExoPlayer · Coil · Glance (widget) ·
 Palette (color desde la carátula) · NewPipeExtractor · jaudiotagger · MusicBrainz ·
-Radio Browser · iTunes Search (carátulas de radio y fotos de artista) · minSdk 26 · targetSdk 36.
+Caimán FM · Anthropic Java SDK (Claude) · ElevenLabs · iTunes Search (carátulas de radio y fotos de artista) · minSdk 26 · targetSdk 36.
 
 ## Compilar
 

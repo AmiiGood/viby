@@ -76,9 +76,13 @@ object ClaudeIA {
         esfuerzo: BetaOutputConfig.Effort = BetaOutputConfig.Effort.MEDIUM,
         maxTokens: Long = 16_000,
     ): JSONObject = withContext(Dispatchers.IO) {
-        val schema = BetaJsonOutputFormat.Schema.builder().apply {
-            esquema.forEach { (k, v) -> putAdditionalProperty(k, JsonValue.from(v)) }
-        }.build()
+        val schema = try {
+            BetaJsonOutputFormat.Schema.builder().apply {
+                esquema.forEach { (k, v) -> putAdditionalProperty(k, JsonValue.from(v)) }
+            }.build()
+        } catch (e: Throwable) {
+            throw ErrorIA("No se pudo preparar la petición a Claude.", e)
+        }
         val params = base(sistema, usuario, maxTokens)
             .outputConfig(
                 BetaOutputConfig.builder()
@@ -117,8 +121,14 @@ object ClaudeIA {
             throw ErrorIA("Claude respondió con un error (${e.statusCode()}).", e)
         } catch (e: ErrorIA) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: com.anthropic.errors.AnthropicIoException) {
             throw ErrorIA("No se pudo hablar con Claude. Revisa tu conexión.", e)
+        } catch (e: java.io.IOException) {
+            throw ErrorIA("No se pudo hablar con Claude. Revisa tu conexión.", e)
+        } catch (e: Throwable) {
+            // Incluye errores de clase/librería en algún Android raro: mejor un mensaje
+            // que tumbar la app.
+            throw ErrorIA("No se pudo hablar con Claude (${e.javaClass.simpleName}).", e)
         }
         when (r.stopReason().orElse(null)) {
             BetaStopReason.REFUSAL -> throw ErrorIA("Claude no quiso responder a esto. Prueba a pedirlo de otra forma.")

@@ -104,13 +104,17 @@ class VozJinx(context: Context) {
     /** Convierte [texto] en un archivo de audio. null si no hubo forma. */
     suspend fun sintetizar(texto: String): File? {
         limpiarViejos()
-        if (ClavesIA.hayEleven) {
+        if (ClavesIA.hayEleven && !elevenEnPausa()) {
             val r = runCatching { eleven(texto) }
             r.getOrNull()?.let {
                 Jinx.avisar(null)
                 return it
             }
-            Jinx.avisar(r.exceptionOrNull()?.message ?: "ElevenLabs no respondió: Jinx usa la voz del teléfono.")
+            val e = r.exceptionOrNull()
+            // Sin créditos o con la clave mal no tiene caso insistir en cada canción:
+            // se descansa un rato (o hasta que cambies la clave/voz en Ajustes).
+            pausarEleven(if (e is ErrorEleven) e.pausaMs else PAUSA_CORTA_MS)
+            Jinx.avisar(e?.message ?: "ElevenLabs no respondió: Jinx usa la voz del teléfono.")
         }
         return sistema(texto)
     }
@@ -136,17 +140,25 @@ class VozJinx(context: Context) {
             .build()
         http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) {
-                val detalle = r.body?.string().orEmpty()
-                throw IllegalStateException(
-                    when {
-                        "quota" in detalle.lowercase() ->
-                            "Se acabaron tus créditos de ElevenLabs: Jinx usa la voz del teléfono hasta que se renueven."
-                        r.code == 401 -> "La clave de ElevenLabs no es válida: Jinx usa la voz del teléfono."
-                        r.code == 404 || r.code == 400 && "voice" in detalle.lowercase() ->
-                            "ElevenLabs no encontró esa voz (revisa el voice ID): Jinx usa la voz del teléfono."
-                        else -> "ElevenLabs falló (${r.code}): Jinx usa la voz del teléfono."
-                    }
-                )
+                val detalle = r.body?.string().orEmpty().lowercase()
+                throw when {
+                    "quota" in detalle || "credits" in detalle -> ErrorEleven(
+                        "Se acabaron tus créditos de ElevenLabs: Jinx usa la voz del teléfono hasta que se renueven.",
+                        PAUSA_LARGA_MS,
+                    )
+                    r.code == 401 -> ErrorEleven(
+                        "La clave de ElevenLabs no es válida: Jinx usa la voz del teléfono.",
+                        PAUSA_LARGA_MS,
+                    )
+                    r.code == 404 || r.code == 400 && "voice" in detalle -> ErrorEleven(
+                        "ElevenLabs no encontró esa voz (revisa el voice ID): Jinx usa la voz del teléfono.",
+                        PAUSA_LARGA_MS,
+                    )
+                    else -> ErrorEleven(
+                        "ElevenLabs falló (${r.code}): Jinx usa la voz del teléfono.",
+                        PAUSA_CORTA_MS,
+                    )
+                }
             }
             val archivo = File(dir, "eleven_${System.currentTimeMillis()}.mp3")
             r.body?.byteStream()?.use { entrada -> archivo.outputStream().use { entrada.copyTo(it) } }
@@ -200,12 +212,34 @@ class VozJinx(context: Context) {
         archivos.drop(20).forEach { it.delete() }
     }
 
+    /** Vuelve a intentar con ElevenLabs aunque haya fallado hace poco (botón Probar). */
+    fun reintentarEleven() { pausa = null }
+
     fun liberar() {
         runCatching { tts?.shutdown() }
         tts = null
     }
 
+    private class ErrorEleven(mensaje: String, val pausaMs: Long) : Exception(mensaje)
+
+    private fun firmaEleven() = ClavesIA.eleven.value + "|" + ClavesIA.vozEleven.value
+
+    private fun elevenEnPausa(): Boolean {
+        val p = pausa ?: return false
+        return p.first == firmaEleven() && System.currentTimeMillis() < p.second
+    }
+
+    private fun pausarEleven(ms: Long) {
+        pausa = firmaEleven() to System.currentTimeMillis() + ms
+    }
+
     private companion object {
+        /** Pausa de ElevenLabs tras un fallo: clave+voz → hasta cuándo. Del proceso. */
+        @Volatile
+        var pausa: Pair<String, Long>? = null
+        const val PAUSA_CORTA_MS = 5 * 60_000L
+        const val PAUSA_LARGA_MS = 6 * 60 * 60_000L
+
         val SISTEMA = """
             Eres Jinx, la locutora de una app de música que también se llama Jinx.
             Personalidad: traviesa, caótica, juguetona y un poco descarada, con humor

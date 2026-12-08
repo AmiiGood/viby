@@ -57,6 +57,8 @@ import com.sweetcode.viby.ui.NowPlayingScreen
 import com.sweetcode.viby.ui.PlayerViewModel
 import com.sweetcode.viby.ui.PlaylistScreen
 import com.sweetcode.viby.ui.PlaylistViewModel
+import com.sweetcode.viby.ui.PlaylistIAScreen
+import com.sweetcode.viby.ui.PlaylistIAViewModel
 import com.sweetcode.viby.ui.QueueScreen
 import com.sweetcode.viby.ui.RadioScreen
 import com.sweetcode.viby.ui.SearchScreen
@@ -91,6 +93,8 @@ private fun VibyApp() {
     // copias de las listas se pisaban entre ellas al guardar.
     val listasVm: PlaylistViewModel = viewModel()
     val ajustesVm: AjustesViewModel = viewModel()
+    // También a nivel de app: la búsqueda de lo que falta sigue si sales de la pantalla.
+    val playlistIAVm: PlaylistIAViewModel = viewModel()
     val nav = rememberNavController()
 
     AvisoDeActualizacion()
@@ -100,6 +104,11 @@ private fun VibyApp() {
     LaunchedEffect(downloadsDone) {
         if (downloadsDone > 0) vm.refreshLibrary()
     }
+
+    // Las canciones de playlists IA que terminan de bajar se meten en su lista.
+    val biblioteca by vm.songs.collectAsStateWithLifecycle()
+    val listasGuardadas by listasVm.listas.collectAsStateWithLifecycle()
+    LaunchedEffect(biblioteca, listasGuardadas.size) { listasVm.reconciliarIA(biblioteca) }
 
     val state by vm.uiState.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
@@ -210,6 +219,23 @@ private fun VibyApp() {
                         onOpenFavorites = { nav.navigate("favorites") },
                         onOpenAjustes = { nav.navigate("ajustes") },
                         listasVm = listasVm,
+                        onOpenPlaylistIA = { nav.navigate("playlist-ia") },
+                    )
+                }
+                composable("playlist-ia") {
+                    PlaylistIAScreen(
+                        vm = playlistIAVm,
+                        biblioteca = biblioteca,
+                        onCrearLista = { nombre, descripcion, ids ->
+                            listasVm.crear(nombre, ids).also { id ->
+                                if (descripcion.isNotBlank()) listasVm.renombrar(id, nombre, descripcion)
+                            }
+                        },
+                        onAbrirLista = { id ->
+                            nav.navigate("playlist/$id") { popUpTo("playlist-ia") { inclusive = true } }
+                        },
+                        onAbrirAjustes = { nav.navigate("ajustes") },
+                        onBack = { nav.popBackStack() },
                     )
                 }
                 composable("search") { SearchScreen(vm) }

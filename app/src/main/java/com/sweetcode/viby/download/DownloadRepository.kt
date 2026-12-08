@@ -101,6 +101,60 @@ class DownloadRepository(private val context: Context) {
         out.values.toList().take(40)
     }
 
+    /**
+     * La mejor versión de una canción concreta (para las playlists con IA): busca en
+     * YouTube Music (canciones, no videos) y descarta mixes, en vivo y duraciones
+     * raras. null si no aparece nada confiable.
+     */
+    suspend fun buscarCancion(artista: String, titulo: String): SearchResult? = withContext(Dispatchers.IO) {
+        ensureInit()
+        val consulta = "$artista $titulo"
+        val items = runCatching {
+            val ex = ServiceList.YouTube.getSearchExtractor(consulta, listOf(MUSIC_SONGS), "")
+            ex.fetchPage()
+            ex.initialPage.items.filterIsInstance<StreamInfoItem>()
+        }.getOrNull().orEmpty().ifEmpty {
+            runCatching {
+                val ex = ServiceList.YouTube.getSearchExtractor(consulta)
+                ex.fetchPage()
+                ex.initialPage.items.filterIsInstance<StreamInfoItem>()
+            }.getOrNull().orEmpty()
+        }
+        val palabrasTitulo = palabras(titulo)
+        val palabrasArtista = palabras(artista)
+        items.take(8)
+            .filter { it.duration <= 0L || it.duration in 60L..720L }
+            .filterNot { item -> MIX_KEYWORDS.any { item.name.lowercase().contains(it) } }
+            .map { item ->
+                val nombre = palabras(item.name)
+                val autor = palabras(item.uploaderName.orEmpty()) + nombre
+                val puntos = palabrasTitulo.count { it in nombre } * 2 +
+                    palabrasArtista.count { it in autor } +
+                    (if ("live" in nombre || "vivo" in nombre) -3 else 0) +
+                    (if ("cover" in nombre || "karaoke" in nombre) -5 else 0)
+                item to puntos
+            }
+            .filter { (_, puntos) -> puntos >= palabrasTitulo.size.coerceAtMost(2) }
+            .maxByOrNull { it.second }
+            ?.first
+            ?.let {
+                SearchResult(
+                    title = it.name,
+                    uploader = it.uploaderName ?: "",
+                    durationSeconds = it.duration,
+                    url = it.url,
+                    thumbnailUrl = it.thumbnails.maxByOrNull { t -> t.height }?.url,
+                )
+            }
+    }
+
+    private fun palabras(texto: String): Set<String> =
+        java.text.Normalizer.normalize(texto.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length > 1 }
+            .toSet()
+
     /** Resuelve la URL de audio para reproducir un preview (sin descargar). */
     suspend fun resolveAudioUrl(pageUrl: String): String? = withContext(Dispatchers.IO) {
         ensureInit()
@@ -160,7 +214,8 @@ class DownloadRepository(private val context: Context) {
             val fileName = "${sanitize(meta.title)}.$ext"
 
             // ¿Ya existe? → no la descargamos de nuevo.
-            if (albumDir.findFile(fileName) != null) {
+            albumDir.findFile(fileName)?.let { existente ->
+                recordDocument(context, result.url, existente.uri.toString())
                 return@withContext Result.success(DownloadOutcome.ALREADY_EXISTS)
             }
 
@@ -190,6 +245,7 @@ class DownloadRepository(private val context: Context) {
             }
 
             recordDownloaded(result.url)
+            recordDocument(context, result.url, dest.uri.toString())
             Result.success(DownloadOutcome.DOWNLOADED)
         } catch (e: Exception) {
             Result.failure(e)
@@ -343,6 +399,17 @@ class DownloadRepository(private val context: Context) {
         name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { "Desconocido" }.take(120)
 
     companion object {
+        private const val PREFS_DOCS = "viby_download_docs"
+
+        /** Qué archivo de tu carpeta salió de esta URL (su id de canción), si se sabe. */
+        fun documentoDe(context: Context, url: String): String? =
+            context.getSharedPreferences(PREFS_DOCS, Context.MODE_PRIVATE).getString(url, null)
+
+        private fun recordDocument(context: Context, url: String, documento: String) {
+            context.getSharedPreferences(PREFS_DOCS, Context.MODE_PRIVATE)
+                .edit().putString(url, documento).apply()
+        }
+
         private const val KEY_URLS = "downloaded_urls"
         private const val CHUNK_SIZE = 1L * 1024 * 1024 // 1 MB por trozo
         private const val MAX_RETRIES = 4
