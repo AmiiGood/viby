@@ -172,7 +172,7 @@ fun PlaylistIAScreen(
                     Spacer(Modifier.height(16.dp))
                     Text("Claude está armando tu playlist…", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Puede tardar unos segundos.",
+                        "Si es algo reciente busca en internet: puede tardar hasta un minuto.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

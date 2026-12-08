@@ -14,6 +14,7 @@ import com.anthropic.models.beta.messages.BetaJsonOutputFormat
 import com.anthropic.models.beta.messages.BetaMessage
 import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaStopReason
+import com.anthropic.models.beta.messages.BetaWebSearchTool20250305
 import com.anthropic.models.beta.messages.MessageCreateParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,6 +94,37 @@ object ClaudeIA {
             .build()
         val texto = textoDe(pedir(params))
         runCatching { JSONObject(texto) }.getOrElse { throw ErrorIA("Claude devolvió algo que no se pudo leer.") }
+    }
+
+    /**
+     * Respuesta en texto con permiso para buscar en internet (lo decide Claude: el
+     * sistema le dice cuándo vale la pena). Sirve para lo que pasó después de lo que
+     * Claude sabe de memoria, como un juego o un disco recién salido.
+     *
+     * Sin salida estructurada a propósito: las búsquedas traen citas, y las citas no
+     * se pueden combinar con ella. Quien llama interpreta el texto.
+     */
+    suspend fun textoConBusqueda(
+        sistema: String,
+        usuario: String,
+        maxBusquedas: Long = 5,
+        esfuerzo: BetaOutputConfig.Effort = BetaOutputConfig.Effort.MEDIUM,
+        maxTokens: Long = 16_000,
+    ): String = withContext(Dispatchers.IO) {
+        var params = base(sistema, usuario, maxTokens)
+            .outputConfig(BetaOutputConfig.builder().effort(esfuerzo).build())
+            .addTool(BetaWebSearchTool20250305.builder().maxUses(maxBusquedas).build())
+            .build()
+        var r = pedir(params)
+        // Si el servidor corta su ciclo de búsquedas ("pause_turn"), se le devuelve su
+        // propia respuesta tal cual y continúa donde iba. Con un tope, por si acaso.
+        var vueltas = 0
+        while (r.stopReason().orElse(null) == BetaStopReason.PAUSE_TURN && vueltas < 3) {
+            params = params.toBuilder().addMessage(r).build()
+            r = pedir(params)
+            vueltas++
+        }
+        textoDe(r).trim()
     }
 
     private fun base(sistema: String, usuario: String, maxTokens: Long): MessageCreateParams.Builder =

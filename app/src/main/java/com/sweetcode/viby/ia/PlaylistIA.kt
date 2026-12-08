@@ -32,7 +32,11 @@ object PlaylistIA {
             .groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }
             .take(40).joinToString(", ") { it.key }
+        val hoy = java.time.LocalDate.now().format(
+            java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", java.util.Locale.forLanguageTag("es-MX"))
+        )
         val usuario = buildString {
+            append("Fecha de hoy: ").append(hoy).append('\n')
             append("Pedido: ").append(pedido.trim()).append('\n')
             append("Número de canciones: ").append(cantidad).append('\n')
             if (artistas.isNotBlank()) {
@@ -40,7 +44,9 @@ object PlaylistIA {
                 append(artistas).append('\n')
             }
         }
-        val json = ClaudeIA.json(SISTEMA, usuario, ESQUEMA)
+        // Primero con búsqueda en internet (por si el pedido es de algo reciente); si
+        // eso no sale o no se entiende la respuesta, la petición de siempre.
+        val json = conBusqueda(usuario) ?: ClaudeIA.json(SISTEMA, usuario, ESQUEMA)
         val lista = json.optJSONArray("canciones") ?: JSONArray()
         val canciones = (0 until lista.length()).mapNotNull { i ->
             val c = lista.optJSONObject(i) ?: return@mapNotNull null
@@ -55,6 +61,22 @@ object PlaylistIA {
             descripcion = json.optString("descripcion").trim(),
             canciones = canciones,
         )
+    }
+
+    private suspend fun conBusqueda(usuario: String): JSONObject? {
+        val texto = try {
+            ClaudeIA.textoConBusqueda(SISTEMA + "\n\n" + CON_BUSQUEDA, usuario)
+        } catch (e: ErrorIA) {
+            // Un 400 aquí suele ser la búsqueda (p. ej. desactivada en la cuenta): se
+            // sigue sin ella. Lo demás (clave, saldo, red) fallaría igual: se avisa.
+            if (e.cause is com.anthropic.errors.BadRequestException) return null
+            throw e
+        }
+        val inicio = texto.indexOf('{')
+        val fin = texto.lastIndexOf('}')
+        if (inicio < 0 || fin <= inicio) return null
+        val json = runCatching { JSONObject(texto.substring(inicio, fin + 1)) }.getOrNull() ?: return null
+        return json.takeIf { (it.optJSONArray("canciones")?.length() ?: 0) > 0 }
     }
 
     // ------------------------------------------------------------ coincidencias
@@ -108,6 +130,21 @@ object PlaylistIA {
         - Da exactamente el número de canciones pedido.
         - El nombre de la playlist: corto y con gancho, en el idioma del pedido.
         - La descripción: una oración que diga qué es la lista.
+        - Lo que sabes de memoria llega hasta cierta fecha y te paso la fecha de hoy:
+          si el pedido toca algo que pudo salir después (un juego, una película, una
+          serie, un disco, "lo de este año"), no lo des por inexistente.
+    """.trimIndent()
+
+    /** Instrucciones extra cuando Claude puede buscar en internet. */
+    private val CON_BUSQUEDA = """
+        Puedes buscar en internet. Hazlo solo si el pedido trata de algo reciente o que
+        no conoces bien (por ejemplo, el soundtrack de un juego o una película nuevos);
+        si lo conoces bien, no busques. Si buscas, usa lo encontrado para elegir
+        canciones reales con su título y artista correctos.
+
+        Al final responde SOLO con un objeto JSON, sin texto antes ni después y sin
+        bloques de código, con esta forma:
+        {"nombre": "...", "descripcion": "...", "canciones": [{"titulo": "...", "artista": "...", "anio": 2008}]}
     """.trimIndent()
 
     private val ESQUEMA: Map<String, Any> = mapOf(
