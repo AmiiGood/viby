@@ -15,7 +15,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** De dónde salen las versiones. */
-private const val REPO = "AmiiGood/viby"
+private const val REPO = "AmiiGood/jinx-music"
 
 /**
  * Cada cuánto se vuelve a mirar. Era una vez al día, y si salían dos versiones el

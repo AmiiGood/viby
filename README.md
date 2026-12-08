@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AmiiGood/viby/releases/latest"><img src="docs/marca/descargar.svg" alt="Descargar APK" height="64"></a>
+  <a href="https://github.com/AmiiGood/jinx-music/releases/latest"><img src="docs/marca/descargar.svg" alt="Descargar APK" height="64"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/AmiiGood/viby/releases/latest"><img src="https://img.shields.io/github/v/release/AmiiGood/viby?style=for-the-badge&label=versi%C3%B3n&color=FF2D95&labelColor=07030A" alt="Versión"></a>
+  <a href="https://github.com/AmiiGood/jinx-music/releases/latest"><img src="https://img.shields.io/github/v/release/AmiiGood/jinx-music?style=for-the-badge&label=versi%C3%B3n&color=FF2D95&labelColor=07030A" alt="Versión"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-00E5FF?style=for-the-badge&logo=android&logoColor=white&labelColor=07030A" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/anuncios-cero-FFE600?style=for-the-badge&labelColor=07030A" alt="Cero anuncios">
   <img src="https://img.shields.io/badge/hecho%20con-Kotlin%20%2B%20Compose-B44CFF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=07030A" alt="Kotlin + Compose">
@@ -124,7 +124,7 @@ la señal? Entra una estación suplente sola.
 
 ## 🚀 Instalar
 
-1. Descarga el APK de la [última versión](https://github.com/AmiiGood/viby/releases/latest).
+1. Descarga el APK de la [última versión](https://github.com/AmiiGood/jinx-music/releases/latest).
 2. Ábrelo en tu Android (8.0 o más nuevo) y permite instalar desde esa fuente.
 3. Elige la carpeta donde está tu música y dale play.
 4. *(Opcional)* En **Ajustes**, pon tus claves de Claude y ElevenLabs para que Jinx piense y hable con voz propia.
