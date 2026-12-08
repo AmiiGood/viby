@@ -1,77 +1,159 @@
-# Viby
+<p align="center">
+  <img src="docs/marca/banner.svg" alt="Jinx: tu música, con locutora propia" width="100%">
+</p>
 
-Reproductor de música para Android, sin anuncios y con estética cuidada. Pensado para
-escuchar tu biblioteca local (por ejemplo, la música descargada con
-[y1-music-downloader](https://github.com/AmiiGood/y1-music-downloader)) y, además,
-descubrir y descargar canciones nuevas desde la propia app.
+<p align="center">
+  <a href="https://github.com/AmiiGood/viby/releases/latest"><img src="docs/marca/descargar.svg" alt="Descargar APK" height="64"></a>
+</p>
 
-> Proyecto personal. Uso sideload (no Play Store).
+<p align="center">
+  <a href="https://github.com/AmiiGood/viby/releases/latest"><img src="https://img.shields.io/github/v/release/AmiiGood/viby?style=for-the-badge&label=versi%C3%B3n&color=FF2D95&labelColor=07030A" alt="Versión"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-00E5FF?style=for-the-badge&logo=android&logoColor=white&labelColor=07030A" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/anuncios-cero-FFE600?style=for-the-badge&labelColor=07030A" alt="Cero anuncios">
+  <img src="https://img.shields.io/badge/hecho%20con-Kotlin%20%2B%20Compose-B44CFF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=07030A" alt="Kotlin + Compose">
+</p>
 
-| Biblioteca | Artistas | Reproduciendo | Radio |
-|:---:|:---:|:---:|:---:|
-| ![Biblioteca](docs/capturas/biblioteca.png) | ![Artistas](docs/capturas/artistas.png) | ![Reproduciendo](docs/capturas/reproduciendo.png) | ![Radio](docs/capturas/radio.png) |
+<h3 align="center">
+  Tu biblioteca no necesita otro reproductor.<br>
+  Necesita a alguien al micrófono.
+</h3>
 
-## Qué hace
+<p align="center">
+  Jinx pone tu música en un vinilo que gira, la pinta con los colores de cada portada<br>
+  y le suelta a una locutora traviesa que se mete entre canción y canción.<br>
+  Sin anuncios, sin suscripciones, sin pedirle permiso a nadie.
+</p>
 
-- **Reproductor** con cola, aleatorio real, repetir, búsqueda y favoritos.
-- **Pantalla "Reproduciendo"** a pantalla completa, arrastrable (sube/baja siguiendo el dedo).
-  **El color sale de la carátula**: acento y fondo se extraen de la portada que suena y
-  cambian con cada canción, con transición suave. Incluye "A continuación" y acceso al
-  selector de salida de audio del sistema.
-- **Navegación por pestañas** en la cabecera: Canciones · Álbumes · Artistas · Favoritos.
-  La canción en curso se marca con barras de nivel animadas, que se congelan al pausar.
-- **Artistas con foto**, descargada una sola vez y guardada como `artist.jpg` en la
-  carpeta del artista: sobrevive a reinstalar la app y viaja con la música. Los nombres
-  se unifican (mayúsculas, acentos, artículo inicial) y las colaboraciones cuentan para
-  los dos, sin partir a grupos como AC/DC o Earth, Wind & Fire. Para los que son el
-  mismo y no hay forma de deducirlo del nombre (Panda y PXNDX), se mantiene pulsado un
-  artista y se elige con cuál unirlo.
-- **Notificación y pantalla bloqueada** con carátula (Media3 / ExoPlayer).
-- **Ecualizador** integrado.
-- **Reanuda** donde te quedaste y recuerda aleatorio/repetir.
-- **Mini reproductor** con la carátula como disco que gira mientras suena y se detiene al pausar.
-- **Descargas** integradas (NewPipeExtractor): busca, escucha un preview —que suena en
-  el reproductor de verdad, así que sigue al salir de la pantalla y sale en la
-  notificación—, descarga a
-  `Artista/Álbum/Título.m4a` con tags ID3 + carátula (enriquecido con MusicBrainz),
-  en segundo plano con notificación de progreso y sin duplicados.
-- **Descubrir**: recomendaciones de música nueva basadas en tu biblioteca.
-- **Radio Caimán FM**: las estaciones de [Caimán FM](https://caiman-fm.sweetcode.app),
-  con sus locutores, anuncios y cortes encima de la radio real. Se puede saltar el
-  clip al aire y, si una radio se cae, entra una suplente sola.
-- **Modo Jinx**: una locutora que habla entre tus canciones como en la radio, con
-  subtítulos. Lo que dice lo escribe Claude (con tu API key) y la voz sale de
-  ElevenLabs (con la voz que elijas) o, si no hay, de la voz del teléfono. Con doble
-  toque al rayo habla en ese momento de lo que está sonando.
-- **Letras sincronizadas** de [LRCLIB](https://lrclib.net): una tira de karaoke bajo los
-  controles y la letra completa en lugar del disco; tocar una línea salta a ese momento.
-  Se guardan en el teléfono para que funcionen sin internet.
-- **Historial de escucha** guardado solo en el teléfono (se puede borrar en Ajustes),
-  base del futuro resumen anual.
-- **Playlists con IA**: pídele a Claude algo como "éxitos de 2000 a 2010"; arma la
-  lista, usa lo que ya tienes y descarga lo que falta, que se va sumando solo.
-  Las claves de Claude y ElevenLabs se ponen en Ajustes y se guardan solo en el teléfono.
-- **Widget de inicio**: carátula, título, artista y controles anterior/pausa/siguiente,
-  con el color tomado de la portada que suena.
+<p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
 
-## Stack
+<p align="center">
+  <img src="docs/marca/mockup.png" alt="Jinx en acción" width="100%">
+</p>
+
+<p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/marca/locutora.png" alt="Modo Jinx: la locutora"></td>
+<td width="50%">
+
+### ⚡ Jinx al micrófono
+
+Prende el rayo y tu música se vuelve estación de radio. Al terminar una canción, la
+música baja, **Jinx presenta la que sigue** —un chiste, un reto, un dato curioso— y
+todo vuelve a subir, como en la radio de verdad.
+
+> *«Aquí Jinx, secuestrando tus audífonos otra vez. Ahí te va lo que sigue.»*
+
+- **Doble toque al rayo** y habla en ese momento de lo que está sonando.
+- Tú decides qué tan platicadora está: en cada canción, cada dos o de vez en cuando.
+- Lo que dice lo escribe **Claude** y la voz la pone **ElevenLabs**, con tus propias claves.
+  ¿Sin claves? Funciona igual, con frases propias y la voz del teléfono.
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+### 🎤 Letras que se cantan solas
+
+La letra avanza con la canción, línea por línea. Una tira de karaoke vive bajo los
+controles; tócala y **la letra completa toma el lugar del disco**. ¿Quieres repetir
+esa parte? Toca la línea y la canción salta ahí.
+
+- Letras sincronizadas de [LRCLIB](https://lrclib.net), gratis y sin cuenta.
+- Se guardan en el teléfono: en el metro, en el avión, sin señal, siguen ahí.
+
+</td>
+<td width="50%"><img src="docs/marca/letras.png" alt="Letras sincronizadas"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/marca/playlists-ia.png" alt="Playlists con IA"></td>
+<td width="50%">
+
+### ✨ Playlists que se arman solas
+
+Escribe lo que se te antoje: *«éxitos de 2000 a 2010»*, *«para manejar de noche»*,
+*«el soundtrack de los GTA»*. Claude arma la lista, **usa lo que ya tienes y descarga
+lo que falta**, y las canciones se van sumando solas mientras bajan.
+
+- Busca en internet si pides algo reciente.
+- ¿Te quedaste con ganas? *Agregar más con IA* y sigue la fiesta.
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+### 📻 Caimán FM, al aire
+
+Las estaciones de [Caimán FM](https://caiman-fm.sweetcode.app) con sus locutores,
+anuncios y cortes encima de la radio real. ¿Un clip que no te late? Sáltalo. ¿Se cayó
+la señal? Entra una estación suplente sola.
+
+</td>
+<td width="50%"><img src="docs/marca/caiman-fm.png" alt="Radio Caimán FM"></td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
+
+## 💿 Y además, todo lo que esperas de un buen reproductor
+
+|  |  |
+|---|---|
+| 🎨 **El color sale de la portada** | Cada canción pinta la pantalla con su carátula, con transición suave. |
+| 💿 **Vinilo de verdad** | La portada gira como disco; arrástralo para adelantar, como en una tornamesa. Voltéalo y ves la cola (*Lado B*). |
+| 🔀 **Crossfade** | Las canciones se funden una con otra, sin silencios. |
+| ⬇️ **Descargas integradas** | Busca, escucha un preview y descarga con portada y datos completos (MusicBrainz). |
+| 🎚️ **Ecualizador** | Integrado, con el audio del sistema. |
+| 🧑‍🎤 **Artistas con foto** | Junta colaboraciones y nombres escritos distinto (Panda y PXNDX, por ejemplo). |
+| 🌙 **Temporizador** | Para dormirte con música: a una hora o al terminar la canción. |
+| 📱 **Widget y pantalla bloqueada** | Con portada y controles, tomando el color de lo que suena. |
+| 🔄 **Se actualiza solo** | Te avisa cuando sale una versión nueva. |
+| 📊 **Tu historial** | Jinx apunta lo que escuchas para armarte un resumen (próximamente). |
+
+<p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
+
+## 🔒 Lo tuyo es tuyo
+
+- **Tu música vive en tu teléfono**, en la carpeta que tú elijas.
+- **Tus claves** de Claude y ElevenLabs se guardan solo en el teléfono, nunca en este repo ni en otro servidor.
+- **Tu historial** no sale del teléfono, y lo borras cuando quieras desde Ajustes.
+- **Cero anuncios, cero rastreo, cero cuentas.**
+
+## 🚀 Instalar
+
+1. Descarga el APK de la [última versión](https://github.com/AmiiGood/viby/releases/latest).
+2. Ábrelo en tu Android (8.0 o más nuevo) y permite instalar desde esa fuente.
+3. Elige la carpeta donde está tu música y dale play.
+4. *(Opcional)* En **Ajustes**, pon tus claves de Claude y ElevenLabs para que Jinx piense y hable con voz propia.
+
+Jinx se distribuye por fuera de Play Store. Cuando hay versión nueva, la app te avisa.
+
+<p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
+
+<details>
+<summary><b>🛠️ Para desarrolladores: stack, compilar y firmar</b></summary>
+
+### Stack
 
 Kotlin · Jetpack Compose (Material 3) · Media3/ExoPlayer · Coil · Glance (widget) ·
-Palette (color desde la carátula) · NewPipeExtractor · jaudiotagger · MusicBrainz ·
-Caimán FM · Anthropic Java SDK (Claude) · ElevenLabs · iTunes Search (carátulas de radio y fotos de artista) · minSdk 26 · targetSdk 36.
+Palette · NewPipeExtractor · jaudiotagger · MusicBrainz · LRCLIB · Caimán FM ·
+Anthropic Java SDK (Claude) · ElevenLabs · iTunes Search · minSdk 26 · targetSdk 36.
 
-## Compilar
+### Compilar
 
 1. Abre el proyecto en Android Studio y deja que sincronice Gradle.
 2. Conecta un dispositivo (o usa un emulador) y dale a **Run**.
-3. En la app, elige la carpeta donde está tu música (selector del sistema).
+3. En la app, elige la carpeta donde está tu música.
 
 ### Firmar la release
 
-La release se firma con una clave propia, no con la de depuración. Esto importa:
-Android Studio genera la clave de depuración sola y es **distinta en cada
-máquina**, así que una app firmada con ella no se puede actualizar desde otro
-equipo — hay que desinstalar, perdiendo favoritos y la carpeta elegida.
+La release se firma con una clave propia, no con la de depuración. Android Studio
+genera la de depuración sola y es **distinta en cada máquina**, así que una app firmada
+con ella no se puede actualizar desde otro equipo: habría que desinstalar y perder
+favoritos y la carpeta elegida.
 
 La clave y su contraseña van en `local.properties`, que está en `.gitignore`:
 
@@ -85,10 +167,14 @@ viby.key.password=...
 Sin esas claves el proyecto compila igual, pero la release cae a la clave de
 depuración y no podrá actualizar una instalación existente.
 
-> **Guarda copia del `.jks` y de la contraseña.** Es lo único que permite
-> actualizar la app; si se pierden, la única salida es desinstalar y empezar de
-> cero.
+> **Guarda copia del `.jks` y de la contraseña.** Es lo único que permite actualizar
+> la app; si se pierden, la única salida es desinstalar y empezar de cero.
 
-## Licencia
+</details>
 
-Uso personal.
+<p align="center">
+  <br>
+  <img src="https://img.shields.io/badge/%E2%9A%A1-sube%20el%20volumen-FF2D95?style=for-the-badge&labelColor=07030A" alt="Sube el volumen">
+  <br><br>
+  <sub>Proyecto personal · Uso personal · Hecho con mucho ruido.</sub>
+</p>
