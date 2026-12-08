@@ -140,7 +140,17 @@ class VozJinx(context: Context) {
             .build()
         http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) {
-                val detalle = r.body?.string().orEmpty().lowercase()
+                val crudo = r.body?.string().orEmpty()
+                val detalle = crudo.lowercase()
+                // ElevenLabs explica el motivo en detail.message (o detail como texto).
+                val motivo = runCatching {
+                    val d = JSONObject(crudo).opt("detail")
+                    when (d) {
+                        is JSONObject -> d.optString("message").ifBlank { d.optString("status") }
+                        is String -> d
+                        else -> ""
+                    }
+                }.getOrDefault("").take(160)
                 throw when {
                     "quota" in detalle || "credits" in detalle -> ErrorEleven(
                         "Se acabaron tus créditos de ElevenLabs: Jinx usa la voz del teléfono hasta que se renueven.",
@@ -155,7 +165,9 @@ class VozJinx(context: Context) {
                         PAUSA_LARGA_MS,
                     )
                     else -> ErrorEleven(
-                        "ElevenLabs falló (${r.code}): Jinx usa la voz del teléfono.",
+                        "ElevenLabs falló (${r.code})" +
+                            (if (motivo.isNotBlank()) ": $motivo" else "") +
+                            ". Mientras, Jinx usa la voz del teléfono.",
                         PAUSA_CORTA_MS,
                     )
                 }
