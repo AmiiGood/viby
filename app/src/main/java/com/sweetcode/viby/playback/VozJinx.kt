@@ -156,8 +156,8 @@ class VozJinx(context: Context) {
                         "Se acabaron tus créditos de ElevenLabs: Jinx usa la voz del teléfono hasta que se renueven.",
                         PAUSA_LARGA_MS,
                     )
-                    r.code == 401 -> ErrorEleven(
-                        "La clave de ElevenLabs no es válida: Jinx usa la voz del teléfono.",
+                    r.code == 401 || "api_key" in detalle -> ErrorEleven(
+                        "La clave de ElevenLabs no es válida (debe empezar con sk_): Jinx usa la voz del teléfono.",
                         PAUSA_LARGA_MS,
                     )
                     r.code == 404 || r.code == 400 && "voice" in detalle -> ErrorEleven(

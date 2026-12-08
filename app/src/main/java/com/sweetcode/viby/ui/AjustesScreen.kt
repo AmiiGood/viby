@@ -211,7 +211,9 @@ fun AjustesScreen(onBack: () -> Unit, vm: AjustesViewModel = viewModel()) {
                 etiqueta = "API key de ElevenLabs",
                 valor = claveEleven,
                 onCambio = vm::setClaveEleven,
-                ayuda = "La voz de Jinx. En elevenlabs.io → Developers → API Keys.",
+                ayuda = if (claveEleven.isNotBlank() && !claveEleven.startsWith("sk_"))
+                    "Esa no parece la clave: las de ElevenLabs empiezan con sk_ (no copies el ID de la clave). Créala en Developers → API Keys."
+                else "La voz de Jinx. En elevenlabs.io → Developers → API Keys (empieza con sk_).",
                 onAyuda = { enlaces.openUri("https://elevenlabs.io/app/developers/api-keys") },
             )
             CampoClave(
