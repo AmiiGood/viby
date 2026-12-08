@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,7 +69,7 @@ private val IDEAS = listOf(
 
 private val CANTIDADES = listOf(15, 25, 40)
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistIAScreen(
     vm: PlaylistIAViewModel,
@@ -89,7 +91,13 @@ fun PlaylistIAScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val e = estado) {
                 EstadoPlaylistIA.Inicio, is EstadoPlaylistIA.Error -> Column(
-                    Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                    // Desplazable: en pantallas chicas (o con el teclado abierto) el
+                    // botón de abajo quedaba aplastado.
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Spacer(Modifier.height(4.dp))
@@ -110,7 +118,11 @@ fun PlaylistIAScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { vm.pedir(pedido, cantidad, biblioteca) }),
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Las ideas en una sola fila que se desliza de lado.
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         IDEAS.forEach { idea ->
                             SuggestionChip(onClick = { pedido = idea }, label = { Text(idea) })
                         }
@@ -135,6 +147,7 @@ fun PlaylistIAScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Armar playlist")
                     }
+                    Spacer(Modifier.height(4.dp))
                     if (clave.isBlank()) {
                         Caja {
                             Text(
