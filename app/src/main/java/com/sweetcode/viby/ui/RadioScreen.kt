@@ -49,11 +49,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import com.sweetcode.viby.model.Song
 import com.sweetcode.viby.model.Station
 import com.sweetcode.viby.radio.ClipAlAire
 import com.sweetcode.viby.radio.EstacionCaiman
-import com.sweetcode.viby.ui.components.MiniPlayer
 import com.sweetcode.viby.ui.components.PlayingBars
 import com.sweetcode.viby.ui.components.VibyTopBar
 
@@ -66,16 +64,12 @@ fun RadioScreen(
     onBack: () -> Unit,
     onPlay: (EstacionCaiman) -> Unit,
     playingStation: Station?,
-    nowPlaying: Song?,
     isPlaying: Boolean,
-    onPlayPause: () -> Unit,
     clip: ClipAlAire?,
     onSaltar: () -> Unit,
-    artworkUri: android.net.Uri? = null,
-    // El reproductor completo vive en la pantalla de inicio, así que aquí solo se
-    // puede pedir que se abra: volver a atrás y desplegarlo allí.
-    onExpandPlayer: () -> Unit = onBack,
 ) {
+    // Sin reproductor propio abajo: el mini reproductor general de la app ya se ve
+    // en esta pantalla (antes salían dos, uno encima del otro).
     val vm: RadioViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -87,20 +81,6 @@ fun RadioScreen(
                     Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar estaciones")
                 }
             })
-        },
-        bottomBar = {
-            // Sin esto, al quedarte navegando las estaciones pierdes de vista que
-            // hay algo sonando y no tienes forma de pararlo sin volver atras.
-            if (playingStation != null && nowPlaying != null) {
-                MiniPlayer(
-                    song = nowPlaying,
-                    isPlaying = isPlaying,
-                    progress = null, // en vivo: no hay barra que llenar
-                    artworkUrl = artworkUri?.toString() ?: playingStation.faviconUrl.takeIf { it.isNotBlank() },
-                    onExpand = onExpandPlayer,
-                    onPlayPause = onPlayPause,
-                )
-            }
         },
     ) { padding ->
         when {

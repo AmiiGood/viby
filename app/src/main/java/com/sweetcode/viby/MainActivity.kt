@@ -267,13 +267,9 @@ private fun VibyApp() {
                         onBack = { nav.popBackStack() },
                         onPlay = vm::playEstacion,
                         playingStation = state.currentStation,
-                        nowPlaying = state.currentSong,
                         isPlaying = state.isPlaying,
-                        onPlayPause = vm::togglePlay,
                         clip = clipAlAire,
                         onSaltar = vm::next,
-                        artworkUri = state.artworkUri,
-                        onExpandPlayer = { if (state.currentSong != null) settle(true) },
                     )
                 }
                 composable("mezclas") {
