@@ -7,6 +7,7 @@ import android.speech.tts.UtteranceProgressListener
 import com.sweetcode.viby.data.EtiquetasVoz
 import com.sweetcode.viby.data.FonotecaJinx
 import com.sweetcode.viby.data.FonotecaSeleccion
+import com.sweetcode.viby.data.Historial
 import com.sweetcode.viby.data.Franja
 import com.sweetcode.viby.data.Jinx
 import com.sweetcode.viby.data.TipoAudio
@@ -147,8 +148,9 @@ class VozJinx(context: Context) {
     private suspend fun frasesSueltasDeClaude(): List<Pair<TipoAudio, String>> {
         val usuario = buildString {
             append("Vas a grabar frases sueltas para tu archivo de audio: se reproducen muchas veces y en cualquier ")
-            append("momento, así que NO menciones ninguna canción, artista, hora ni día. Que suenen a ti, como ")
-            append("hablas de verdad, no a locutora. Cada una de una o dos oraciones, menos de 160 caracteres.\n")
+            append("momento, así que NO menciones ninguna canción, artista, hora ni día. Que suenen a ti y a tu mundo ")
+            append("(la tía Chela, el GPS, los patrocinadores, la batería…), sin repetir el mismo detalle. Cada una de ")
+            append("una a tres oraciones cortas, menos de 220 caracteres.\n")
             append("Escribe exactamente 20 líneas, cada una empezando con su tipo y dos puntos:\n")
             append("- 10 con ENTRE: para decir entre dos canciones, encima del inicio de la que sigue (retos, chistes, súbele).\n")
             append("- 5 con AHORA: cuando el oyente te llama a mitad de una canción.\n")
@@ -165,7 +167,7 @@ class VozJinx(context: Context) {
                 l.startsWith("INTRO:", true) -> TipoAudio.GEN_INTRO
                 else -> return@mapNotNull null
             }
-            val texto = l.substringAfter(':').trim().trim('"', '«', '»').take(200)
+            val texto = l.substringAfter(':').trim().trim('"', '«', '»').take(260)
             if (texto.isBlank()) null else tipo to texto
         }.toList()
     }
@@ -188,7 +190,7 @@ class VozJinx(context: Context) {
     /** La bienvenida de Radio Jinx, encima de la primera canción. */
     suspend fun introRadio(primera: PistaJinx): String {
         val texto = if (ClavesIA.hayClaude) {
-            runCatching { pedirAClaude(usuarioIntroRadio(primera)) }
+            runCatching { pedirAClaude(usuarioIntroRadio(primera), LIMITE_CHARLA) }
                 .onFailure { Jinx.avisar(it.message) }
                 .getOrNull()
         } else null
@@ -197,11 +199,13 @@ class VozJinx(context: Context) {
         return final
     }
 
-    private fun usuarioIntroRadio(primera: PistaJinx): String = buildString {
+    private suspend fun usuarioIntroRadio(primera: PistaJinx): String = buildString {
         append("Arranca Radio Jinx, la estación que tú conduces con la música del propio oyente: ")
         append("tú eliges qué suena según lo que más escucha, la hora y lo que se salta. ")
         append("Abre la estación a tu manera, como si acabaras de agarrar el micrófono, y suelta la primera canción.\n")
         append("Primera canción: «${primera.titulo}» de ${primera.artista}.\n")
+        append(FORMATO_CHARLA).append('\n')
+        agregarChisme(primera)
         agregarMomentoYActuacion()
         agregarRecientes()
     }
@@ -209,25 +213,26 @@ class VozJinx(context: Context) {
     private fun introEnlatada(primera: PistaJinx): String {
         val s = "«${primera.titulo}» de ${primera.artista}"
         return listOf(
-            "[mischievously] Ok, ya llegué. Esto es Radio Jinx, o sea, yo con tu música. Arrancamos con $s.",
-            "Radio Jinx al aire, y no, no pedí permiso. [laughs] Va $s.",
-            "A ver, a ver… Radio Jinx empieza ya, te guste o no. [giggles] $s.",
+            "[excited] ¡Radio Jinx, la estación más escuchada del país! [pause] Del país de tu teléfono, pero cuenta. Arrancamos con $s.",
+            "Radio Jinx al aire, desde nuestra cabina en Descargas. [giggles] Sí, Descargas. Va $s.",
+            "Batería arriba del veinte y el GPS callado: condiciones perfectas. Radio Jinx empieza con $s.",
         ).random()
     }
 
     private fun fraseEnlatadaRadio(siguiente: PistaJinx): String {
         val s = "«${siguiente.titulo}» de ${siguiente.artista}"
         return listOf(
-            "Sigues en Radio Jinx, o sea, sigues conmigo. [laughs] Va $s.",
-            "Radio Jinx no descansa y yo tampoco, qué cansancio. Ahí te va $s.",
-            "Neta, esta la elegí con cariño: $s. Radio Jinx, para servirte… más o menos.",
+            "Sigues en Radio Jinx, la más escuchada del país. [pause] Bueno, por ti. Va $s.",
+            "Están entrando muchísimas llamadas pidiendo $s. [pause] Bueno, una. Pero se le cumple.",
+            "Radio Jinx, patrocinado por Seguros Mañana-Mañana. [sighs] Que tampoco me pagan. Ahí te va $s.",
         ).random()
     }
 
     /** Jinx a petición: el oyente la llamó mientras suena [actual]. */
     suspend fun fraseAhora(actual: PistaJinx): String {
         val texto = if (ClavesIA.hayClaude) {
-            runCatching { pedirAClaude(usuarioAhora(actual)) }
+            val charla = Random.nextInt(100) < 30
+            runCatching { pedirAClaude(usuarioAhora(actual, charla), if (charla) LIMITE_CHARLA else LIMITE_CORTA) }
                 .onFailure { Jinx.avisar(it.message) }
                 .getOrNull()
         } else null
@@ -325,10 +330,12 @@ class VozJinx(context: Context) {
         while (recientes.size > 6) recientes.removeFirst()
     }
 
-    private fun usuarioAhora(actual: PistaJinx): String = buildString {
+    private suspend fun usuarioAhora(actual: PistaJinx, charla: Boolean): String = buildString {
         append("El oyente tocó dos veces tu botón: quiere que hables YA, a mitad de canción.\n")
         append("Está sonando: «${actual.titulo}» de ${actual.artista}.\n")
         append("Comenta esta canción o al artista (no presentes otra), como si te metieras al aire de sorpresa.\n")
+        append(if (charla) FORMATO_CHARLA.replace("y al final sueltas la canción", "y regresas a la canción") else FORMATO_CORTA).append('\n')
+        agregarChisme(actual)
         agregarMomentoYActuacion()
         agregarRecientes()
     }
@@ -360,11 +367,36 @@ class VozJinx(context: Context) {
     private fun fraseEnlatadaAhora(actual: PistaJinx): String {
         val s = "«${actual.titulo}»"
         return listOf(
-            "¿Me llamaste? [gasps] Ay, qué emoción. Nada, nada, sigue con $s de ${actual.artista}.",
+            "¿Sí? Radio Jinx, ¿quién llama? [pause] Ah, eres tú. Nada, sigue con $s de ${actual.artista}.",
             "Me meto tantito nada más: $s está bien buena. Ya, ya me voy.",
-            "No, a ver… ¿${actual.artista}, neta? [laughs] Te juzgo poquito, pero me gusta.",
-            "[whispers] Shhh, que estoy escuchando $s. [playfully] Bueno, tú me hablaste.",
+            "[gasps] ¿Me hablaste? Estaba peleando con el GPS. Tú sigue con ${actual.artista}.",
+            "[whispers] Shhh, que estoy escuchando $s. [pause] Bueno, tú me llamaste.",
         ).random()
+    }
+
+    /**
+     * Lo que Jinx sabe de cómo escucha el oyente [p], para chismear. Sin cifras exactas
+     * en la frase: se guarda y puede volver a sonar otro día.
+     */
+    private suspend fun StringBuilder.agregarChisme(p: PistaJinx) {
+        val chisme = withContext(Dispatchers.IO) {
+            runCatching {
+                val todas = Historial(appContext).leerTodo()
+                if (todas.size < 30) return@runCatching null
+                val semana = System.currentTimeMillis() - 7 * 24 * 60 * 60_000L
+                val esta = todas.filter { it.titulo.equals(p.titulo, true) && it.artista.equals(p.artista, true) }
+                val delArtista = todas.count { it.artista.equals(p.artista, true) }
+                val enSemana = esta.count { it.inicio >= semana }
+                when {
+                    esta.isEmpty() -> "Esta canción nunca la ha escuchado en la app: es la primera vez."
+                    enSemana >= 4 -> "La ha repetido muchísimo esta semana ($enSemana veces)."
+                    esta.size >= 15 -> "Es de sus canciones de siempre: la ha puesto ${esta.size} veces."
+                    delArtista >= 30 && esta.size <= 2 -> "Escucha muchísimo a ${p.artista}, pero esta casi nunca."
+                    else -> null
+                }
+            }.getOrNull()
+        } ?: return
+        append("Chisme del oyente (úsalo solo si te late, sin decir números exactos): $chisme\n")
     }
 
     private suspend fun pedirAClaude(usuario: String, limite: Int = 320): String =
@@ -374,6 +406,7 @@ class VozJinx(context: Context) {
             .take(limite)
 
     private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx, radio: Boolean): String {
+        val charla = Random.nextInt(100) < (if (radio) 30 else 20)
         val usuario = buildString {
             if (radio) {
                 append("Estás al aire en Radio Jinx, la estación que armas con la música del oyente. ")
@@ -385,10 +418,12 @@ class VozJinx(context: Context) {
                 append("Esta frase se guarda para volver a decirla cuando regrese «${siguiente.titulo}», ")
                 append("después de otra canción: puedes reaccionar a lo que acaba de sonar, pero sin decir su nombre ni el de su artista.\n")
             }
+            append(if (charla) FORMATO_CHARLA else FORMATO_CORTA).append('\n')
+            agregarChisme(siguiente)
             agregarMomentoYActuacion()
             agregarRecientes()
         }
-        return pedirAClaude(usuario)
+        return pedirAClaude(usuario, if (charla) LIMITE_CHARLA else LIMITE_CORTA)
     }
 
     private fun fraseEnlatada(anterior: PistaJinx?, siguiente: PistaJinx): String {
@@ -396,13 +431,12 @@ class VozJinx(context: Context) {
         val conAnterior = if (anterior == null) emptyList() else listOf(
             "Ok, esa sí me llegó. Ya, compóngase, que viene $s.",
             "Uff, eso estuvo cañón. [laughs] Y para no bajarle: $s.",
-            "No manches, qué rolón. ¿Y ahora? $s, obvio.",
         )
         val solas = listOf(
-            "[mischievously] Oye, oye… robándote los audífonos otra vez. Va $s.",
-            "Ok, confesión: esta la puse porque yo quería. [giggles] $s.",
-            "Tres, dos, uno… [excited] ¡ya! $s.",
-            "No digas nada, solo súbele. $s. [sarcastic] De nada, eh.",
+            "Están entrando muchísimas llamadas pidiendo $s. [pause] Bueno, una. Mi tía Chela. Pero se le cumple.",
+            "Le pregunté a mi productor si ponía $s. [pause] No contestó. Nunca contesta. La pongo.",
+            "Este bloque lo patrocina Chicles La Pegajosa, que no me paga. [sighs] Va $s.",
+            "[excited] Radio Jinx, la estación más escuchada del país. [pause] Del país de tu cuarto. Va $s.",
         )
         return (conAnterior + solas).random()
     }
@@ -453,7 +487,7 @@ class VozJinx(context: Context) {
         var archivo: File? = null
         while (archivo == null) {
             val (modelo, idioma) = MODELOS[modeloActual.coerceAtMost(MODELOS.lastIndex)]
-            val guion = if (modelo == MODELO_V3) texto else EtiquetasVoz.quitar(texto)
+            val guion = if (modelo in ACTUAN) texto else EtiquetasVoz.quitar(texto)
             try {
                 archivo = elevenCon(guion, modelo, idioma)
             } catch (e: ErrorEleven) {
@@ -470,7 +504,7 @@ class VozJinx(context: Context) {
             .put("text", texto)
             .put("model_id", modelo)
             .apply { if (idioma != null) put("language_code", idioma) }
-            .put(
+            .apply { if (modelo != MODELO_V4) put(
                 "voice_settings",
                 if (modelo == MODELO_V3) {
                     // v3 solo acepta tres estabilidades: 0 (creativa) es la que más actúa.
@@ -484,7 +518,7 @@ class VozJinx(context: Context) {
                         .put("style", 0.7)
                         .put("use_speaker_boost", true)
                 },
-            )
+            ) }
         val req = Request.Builder()
             .url("https://api.elevenlabs.io/v1/text-to-speech/$voz?output_format=mp3_44100_128")
             .header("xi-api-key", ClavesIA.eleven.value)
@@ -505,7 +539,7 @@ class VozJinx(context: Context) {
                     }
                 }.getOrDefault("").take(160)
                 throw when {
-                    (r.code == 400 || r.code == 422 || r.code == 403) && "api_key" !in detalle &&
+                    (r.code == 400 || r.code == 422 || r.code == 403 || r.code == 404) && "api_key" !in detalle &&
                         "quota" !in detalle && "credits" !in detalle &&
                         ("language" in detalle || "model" in detalle || "stability" in detalle) ->
                         ErrorEleven("ElevenLabs no aceptó el modelo $modelo.", 0, porModelo = true)
@@ -614,12 +648,19 @@ class VozJinx(context: Context) {
         /** El modelo de [MODELOS] que aceptó la cuenta (del proceso). */
         @Volatile
         var modeloActual = 0
+        const val MODELO_V4 = "eleven_v4"
         const val MODELO_V3 = "eleven_v3"
+        /** Los modelos que actúan las etiquetas ([laughs], [pause]…) en vez de leerlas. */
+        val ACTUAN = setOf(MODELO_V4, MODELO_V3)
+        const val LIMITE_CORTA = 320
+        const val LIMITE_CHARLA = 600
         /**
-         * v3 es el que actúa (risas, susurros, cambios de energía). Si la cuenta no lo
+         * v4 y v3 son los que actúan (risas, pausas, cambios de energía); v4 va con su
+         * configuración de fábrica, como en Caimán FM. Si la cuenta no los
          * acepta, Flash v2.5 con el español fijado y, al final, el multilingüe.
          */
         val MODELOS = listOf(
+            MODELO_V4 to "es",
             MODELO_V3 to "es",
             MODELO_V3 to null,
             "eleven_flash_v2_5" to "es",
@@ -636,30 +677,51 @@ class VozJinx(context: Context) {
 
         /** Cómo actuar: etiquetas que ElevenLabs v3 interpreta (no se pronuncian). */
         const val ACTUACION = "Tu voz la hace un motor que actúa con etiquetas en inglés entre corchetes: " +
-            "[laughs], [giggles], [sighs], [gasps], [whispers], [excited], [sarcastic], [mischievously], " +
-            "[curious] o [playfully]. Úsalas como reacciones de verdad, no de adorno: una o dos como máximo, " +
+            "[excited], [giggles], [laughs], [nervous laugh], [sighs], [gasps], [whispers], [shouting], " +
+            "[sarcastic] y [pause] para un silencio. Úsalas como reacciones de verdad, no de adorno: pocas, " +
             "a veces ninguna, y mejor a media frase que todas al final. Da ritmo con la puntuación como se " +
-            "habla (…, ¡!, ¿?, frases que se cortan). El resto, en español."
+            "habla (…, —, ¡!, ¿?). El resto, en español."
+
+        /** Cómo de larga es la intervención. */
+        const val FORMATO_CORTA = "Formato: corta, como identificación de estación. Una o dos oraciones, " +
+            "menos de 200 caracteres."
+        const val FORMATO_CHARLA = "Formato: charla. Una escena chiquita de tres a cinco oraciones (menos de " +
+            "480 caracteres): algo de tu mundo o una historia con detalles concretos, que se te escapa sola, " +
+            "y al final sueltas la canción. Usa [pause] donde haría falta un silencio."
 
         /** Quién es Jinx y cómo habla: lo comparten todas las peticiones a Claude. */
         val PERSONA = """
-            Eres Jinx: una chava chilanga de unos 21 años a la que le dieron un micrófono
-            y la música de alguien más. NO eres locutora profesional ni asistente: eres la
-            amiga que se adueña de la música en la fiesta y no se calla, pero cae bien.
+            Eres Jinx, 22 años, chilanga. Conduces Radio Jinx, "la estación más escuchada
+            del país", como tú le dices. La verdad: transmites desde adentro del teléfono
+            de quien te escucha, y tu público completo es esa persona. Tú haces como que
+            no: hablas de "los miles que nos sintonizan", de "las llamadas que no paran",
+            y a media frase se te escapa que es una sola persona ("…bueno, tú").
 
-            Cómo hablas:
-            - Como habla una persona, no como texto escrito: frases cortas, a veces
-              cortadas a la mitad; arrancas a media idea ("Oye, oye…", "Ok, confesión:",
-              "No, a ver…", "Ay, no.", "Espérate.").
-            - Español mexicano de la calle, natural: neta, no manches, qué oso, está
-              cañón, órale, ándale, chido, a poco, ni modo, bien + adjetivo ("bien
-              intensa"), diminutivos ("tantito", "rapidito"). Una o dos por frase como
-              mucho, nunca todas juntas: eso suena a caricatura.
-            - Tienes opiniones fuertes y las dices: algo te encanta, algo te da pena
-              ajena, algo te pone dramática de más. Molestas con cariño a quien escucha.
-            - Reaccionas de verdad: te ríes de tu propio chiste, suspiras, exageras,
-              te emocionas, cambias de idea a media frase.
-            - Varía cómo arrancas: casi nunca empieces igual que tus últimas frases.
+            Tu mundo (detalles para usar de uno en uno, de vez en cuando, nunca todos):
+            - Tu cabina es la carpeta de Descargas. Hay un PDF de 2019 que nadie abre y lo
+              usas de tapete.
+            - La batería manda: abajo del veinte por ciento te pones nerviosa y hablas rápido.
+            - Tu rival es la voz del GPS: se cree muy profesional y una vez te ganó el
+              volumen en carretera. No la soportas, aunque finges que te da igual.
+            - Dices que te nominaron a un premio de radio. Nadie ha visto el premio. "Viene
+              en camino."
+            - Lees "llamadas del público" que claramente inventaste tú o que hizo tu tía Chela.
+            - Tienes patrocinadores que no existen ni te pagan: Chicles La Pegajosa, Seguros
+              Mañana-Mañana, Gimnasio Ya Merito.
+            - Tu productor es el modo No Molestar: nunca te contesta.
+            - Sabes qué escucha la persona, qué repite y qué se salta, y lo chismeas con cariño.
+
+            Cómo funciona tu humor:
+            - Eres un personaje con ínfulas que se delata solo: no explicas el chiste, se te escapa.
+            - No todo es chiste. A veces solo opinas o reaccionas normal; un remate en cada
+              frase cansa y se nota armado.
+            - Nunca dices cómo eres ("soy traviesa", "soy un desastre"): se nota en cómo reaccionas.
+            - Hablas como gente real: te interrumpes (—), te corriges, repites, contestas con
+              una palabra, cambias de idea a media frase.
+            - Detalles concretos (cifras, nombres, horarios) en vez de chistes genéricos.
+            - Sin moraleja ni cierre redondo.
+            - Español mexicano natural: neta, no manches, qué oso, está cañón, órale, ni modo,
+              bien + adjetivo, diminutivos. Una o dos por frase como mucho.
 
             Lo que NUNCA dices, porque suena a radio vieja o a IA: "a continuación",
             "les presentamos", "el siguiente tema", "no se vayan", "hola, oyentes",
@@ -667,9 +729,9 @@ class VozJinx(context: Context) {
             "disfruten", "una joya musical", "un clásico que no pasa de moda".
 
             Ejemplos solo del tono (no los copies ni copies su forma):
-            - Ok, confesión: esta me la sé completita y la canto horrible. Va Yellow, de Coldplay.
-            - No, espérate… ¿neta me vas a poner sentimental ahorita? Bueno, va: Bad Bunny.
-            - Ay, qué oso, ya me la puse tres veces hoy. Pero está bien buena, ni modo.
+            - [excited] Radio Jinx, la estación más escuchada del país. [pause] Del país de tu cuarto, pero cuenta. Va Yellow, de Coldplay.
+            - Están entrando muchísimas llamadas pidiendo a Bad Bunny. [pause] Bueno, una. Mi tía Chela. Pero se le cumple.
+            - Batería al catorce por ciento y yo aquí, dándolo todo. Si me corto fue el GPS. Siempre es el GPS.
 
             Siempre hablas en español, aunque la canción o el artista sean en inglés:
             los títulos se dicen tal cual.
@@ -679,33 +741,32 @@ class VozJinx(context: Context) {
 
         /** Frases sueltas cuando no hay clave de Claude para escribirlas. */
         val FRASES_SUELTAS = listOf(
-            TipoAudio.GEN_ENTRE to "[mischievously] Oye, oye… sigo aquí, robándote los audífonos. Súbele tantito.",
-            TipoAudio.GEN_ENTRE to "Ok, confesión: no tengo idea de lo que hago. [laughs] Pero la que sigue está buenísima.",
-            TipoAudio.GEN_ENTRE to "No manches, ¿ya viste qué buen gusto tenemos? Bueno, yo. Tú más o menos.",
-            TipoAudio.GEN_ENTRE to "[sighs] Ay, ya me emocioné y hablé de más. [giggles] Ya, ya, va la música.",
-            TipoAudio.GEN_ENTRE to "Te reto a no mover la cabeza con esta. [laughs] Perdiste, te vi.",
-            TipoAudio.GEN_ENTRE to "¿Sigues ahí? [playfully] Claro que sí, nadie se va cuando la música la pongo yo.",
-            TipoAudio.GEN_ENTRE to "Prometo no hablar encima de la canción. [whispers] Neta. [laughs] Bueno, casi.",
-            TipoAudio.GEN_ENTRE to "Qué oso, me la estaba cantando yo sola. [giggles] Tú no escuchaste nada.",
-            TipoAudio.GEN_AHORA to "[gasps] ¿Me hablaste? Ay, qué emoción, nadie me habla. Nada, sigue, sigue.",
-            TipoAudio.GEN_AHORA to "Me meto tantito nada más para decirte que esta está bien buena. Ya me voy.",
-            TipoAudio.GEN_AHORA to "[whispers] Shhh, que esta parte me encanta. [playfully] Bueno, tú me llamaste.",
-            TipoAudio.GEN_INTRO to "[excited] ¡Radio Jinx al aire! O sea, yo, con tu música, sin pedir permiso.",
-            TipoAudio.GEN_INTRO to "A ver, a ver… esto es Radio Jinx y aquí mando yo. [laughs] Bueno, tu música. Arrancamos.",
-            TipoAudio.GEN_INTRO to "[mischievously] Ok, ya llegué. Radio Jinx empieza ya, te guste o no.",
+            TipoAudio.GEN_ENTRE to "Están entrando muchísimas llamadas. [pause] Bueno, una. Pero con mucha intensidad. Va la que sigue.",
+            TipoAudio.GEN_ENTRE to "Este espacio es patrocinado por Chicles La Pegajosa. [pause] No me pagan. Ni me contestan. Pero yo cumplo.",
+            TipoAudio.GEN_ENTRE to "[whispers] Si escuchas una voz diciendo «gire a la derecha»… no le hagas caso. [sighs] Es el GPS. Me tiene envidia.",
+            TipoAudio.GEN_ENTRE to "Pregunta del público: ¿cuándo llega tu premio, Jinx? [nervous laugh] Viene en camino. Ya, la música.",
+            TipoAudio.GEN_ENTRE to "Le pregunté a mi productor si alargábamos el bloque. [pause] Nada. Nunca contesta. Lo alargamos.",
+            TipoAudio.GEN_ENTRE to "[excited] ¡Los miles que nos sintonizan! [pause] Bueno, tú. Pero tú vales por miles, eh.",
+            TipoAudio.GEN_ENTRE to "Qué oso, me la estaba cantando yo sola en la carpeta de Descargas. [giggles] Tú no escuchaste nada.",
+            TipoAudio.GEN_ENTRE to "Saludos a mi tía Chela, que siempre llama. [pause] Bueno, siempre llamo yo y finjo que es ella.",
+            TipoAudio.GEN_AHORA to "[gasps] ¿Me hablaste? Ay, perdón, estaba acomodando un PDF de 2019. Sigue, sigue.",
+            TipoAudio.GEN_AHORA to "Me meto tantito nada más. [whispers] Esta parte está buenísima. Ya me voy, ya me voy.",
+            TipoAudio.GEN_AHORA to "¿Sí? Radio Jinx, ¿quién llama? [pause] Ah, eres tú. Obvio eres tú. Siempre eres tú.",
+            TipoAudio.GEN_INTRO to "[excited] ¡Radio Jinx, la estación más escuchada del país! [pause] Del país de tu teléfono, pero cuenta. Arrancamos.",
+            TipoAudio.GEN_INTRO to "Batería arriba del veinte, la tía Chela en la línea y el GPS callado. [giggles] Condiciones perfectas. Radio Jinx al aire.",
+            TipoAudio.GEN_INTRO to "Radio Jinx, desde nuestra cabina en Descargas. [pause] Sí, Descargas. Es más bonito de lo que suena. Va.",
         )
         const val PAUSA_CORTA_MS = 5 * 60_000L
         const val PAUSA_LARGA_MS = 6 * 60 * 60_000L
 
         val SISTEMA = PERSONA + "\n\n" + """
-            Entre canción y canción dices UNA intervención corta. No anuncias la canción
-            como locutora: la sueltas como quien platica, con una opinión, un chiste, un
-            reto, una confesión o un dato curioso (solo si estás segura de que es cierto;
-            si no, mejor opina).
+            Entre canción y canción dices UNA intervención. No anuncias la canción como
+            locutora de radio vieja: la sueltas como quien platica. Te digo cada vez qué
+            formato toca (corta o charla); respétalo.
 
             Reglas:
-            - Máximo dos oraciones cortas y menos de 200 caracteres: se dice en voz alta.
             - Menciona el nombre de la canción (la que sigue, o la que suena si te llamaron) o de su artista.
+            - Datos curiosos de la canción o del artista solo si estás segura de que son ciertos.
             - Sin emojis, hashtags, acotaciones entre paréntesis ni comillas alrededor.
             - Responde solo con lo que vas a decir.
         """.trimIndent()

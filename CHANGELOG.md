@@ -3,6 +3,19 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.8
+
+### Jinx ya es un personaje
+- Jinx tiene historia: jura que conduce "la estación más escuchada del país", pero transmite
+  desde tu teléfono y su único público eres tú. Se le escapa a media frase.
+- Su mundo: la tía Chela que "siempre llama", el GPS que es su rival, un premio que "viene
+  en camino" y patrocinadores que nunca le pagan.
+- De vez en cuando, en vez de una frase corta, se echa una charla de unos segundos con una
+  historia chiquita, como en la radio de verdad.
+- Chismea con lo que escuchas: nota si llevas toda la semana repitiendo una canción o si
+  es la primera vez que suena.
+- Voz con el modelo más nuevo de ElevenLabs (v4) cuando tu cuenta lo tiene; si no, usa v3.
+
 ## 2.7
 
 ### Jinx habla como persona, no como locutora
