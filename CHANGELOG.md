@@ -3,6 +3,23 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.6
+
+### Jinx con más personalidad
+- Jinx usa el modelo más expresivo de ElevenLabs (v3): se ríe, susurra, se emociona y
+  se pone sarcástica según lo que dice. Si tu cuenta no tiene v3, usa el anterior.
+- Claude le marca la actuación a cada frase; en los subtítulos solo ves el texto.
+
+### Voz guardada de Jinx
+- Cada frase que Jinx dice con ElevenLabs se guarda en la carpeta **Jinx/voz** de tu música.
+- Las presentaciones vuelven a sonar cuando regresa esa canción, y las frases sueltas
+  sirven para cualquiera.
+- Si se acaban tus créditos o dejas de pagar ElevenLabs, Jinx sigue hablando con su voz
+  usando lo guardado, en vez de pasar a la voz del teléfono.
+- **Ahorrar créditos** (en Ajustes): usa primero lo guardado y solo pide lo que falte.
+- **Grabar frases sueltas**: unas 20 frases de una vez para tener voz de reserva.
+- Sobrevive a reinstalar la app: se recupera de tu carpeta de música.
+
 ## 2.5
 
 ### Radio Jinx

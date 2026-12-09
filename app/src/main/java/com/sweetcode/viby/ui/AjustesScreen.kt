@@ -77,6 +77,10 @@ fun AjustesScreen(
     val claveClaude by vm.claveClaude.collectAsStateWithLifecycle()
     val claveEleven by vm.claveEleven.collectAsStateWithLifecycle()
     val vozEleven by vm.vozEleven.collectAsStateWithLifecycle()
+    val ahorro by vm.ahorroJinx.collectAsStateWithLifecycle()
+    val fonoteca by vm.fonoteca.collectAsStateWithLifecycle()
+    val grabando by vm.grabando.collectAsStateWithLifecycle()
+    val resultadoGrabar by vm.resultadoGrabar.collectAsStateWithLifecycle()
     val enlaces = LocalUriHandler.current
     val escuchadas by vm.escuchadas.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.contarHistorial() }
@@ -219,6 +223,66 @@ fun AjustesScreen(
                 Text(if (probando) "Jinx está hablando…" else "Probar la voz de Jinx")
             }
             aviso?.let { Aviso(it) }
+
+            // ---------------------------------------------------------- Fonoteca
+            Titulo("Voz guardada de Jinx")
+            Text(
+                "Cada frase que Jinx dice con ElevenLabs se guarda en la carpeta «Jinx/voz» de tu " +
+                    "música. Las presentaciones vuelven a sonar cuando regresa esa canción, y las " +
+                    "frases sueltas sirven para cualquiera. Si se acaban tus créditos o dejas de " +
+                    "pagar, Jinx sigue hablando con su voz usando lo guardado.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                when (fonoteca.first) {
+                    0 -> "Aún no hay audios guardados"
+                    1 -> "1 audio guardado"
+                    else -> "${fonoteca.first} audios guardados (${fonoteca.second} frases sueltas)"
+                },
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ahorrar créditos", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "Usa primero lo guardado y solo pide a ElevenLabs lo que falte.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = ahorro, onCheckedChange = vm::setAhorroJinx)
+            }
+            OutlinedButton(
+                onClick = vm::grabarFrasesSueltas,
+                enabled = grabando == null && claveEleven.isNotBlank() && vozEleven.isNotBlank(),
+            ) {
+                val g = grabando
+                if (g != null) {
+                    CircularProgressIndicator(Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    when {
+                        g == null -> "Grabar frases sueltas"
+                        g.second == 0 -> "Escribiendo las frases…"
+                        else -> "Grabando ${g.first + 1} de ${g.second}…"
+                    }
+                )
+            }
+            Text(
+                "Unas 20 frases que no nombran canciones (entre canciones, cuando la llamas y para " +
+                    "abrir Radio Jinx). Gasta unos 2,500 créditos de ElevenLabs una sola vez.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            resultadoGrabar?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             // ---------------------------------------------------------- Claves
             Titulo("Inteligencia artificial")

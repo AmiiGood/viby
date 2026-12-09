@@ -4,7 +4,12 @@ import android.content.Context
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.sweetcode.viby.data.EtiquetasVoz
+import com.sweetcode.viby.data.FonotecaJinx
+import com.sweetcode.viby.data.FonotecaSeleccion
+import com.sweetcode.viby.data.Franja
 import com.sweetcode.viby.data.Jinx
+import com.sweetcode.viby.data.TipoAudio
 import com.sweetcode.viby.ia.ClaudeIA
 import com.sweetcode.viby.ia.ClavesIA
 import kotlinx.coroutines.CompletableDeferred
@@ -51,6 +56,121 @@ class VozJinx(context: Context) {
 
     // ------------------------------------------------------------------ guion
 
+    // ------------------------------------------------------------ locuciones
+
+    /** Lo que Jinx va a decir: el texto limpio (subtítulos) y su audio. */
+    class Locucion(val texto: String, val archivo: File)
+
+    /**
+     * Jinx entre [anterior] y [siguiente], ya con voz. Usa la fonoteca cuando conviene:
+     * con «ahorrar créditos», sin ElevenLabs o si ElevenLabs falla. Lo nuevo que sale de
+     * ElevenLabs se guarda para la próxima vez.
+     */
+    suspend fun transicion(anterior: PistaJinx?, siguiente: PistaJinx, radio: Boolean): Locucion? =
+        locucion(
+            TipoAudio.PRESENTA, FonotecaSeleccion.clave(siguiente.titulo, siguiente.artista), radio,
+            reusable = { FonotecaSeleccion.reusable(it, anterior?.titulo, anterior?.artista, siguiente.artista) },
+        ) { frase(anterior, siguiente, radio) }
+
+    /** Jinx a petición sobre lo que suena. */
+    suspend fun ahora(actual: PistaJinx): Locucion? =
+        locucion(TipoAudio.AHORA, FonotecaSeleccion.clave(actual.titulo, actual.artista), radio = false) {
+            fraseAhora(actual)
+        }
+
+    /** La bienvenida de Radio Jinx encima de su primera canción. */
+    suspend fun bienvenidaRadio(primera: PistaJinx): Locucion? =
+        locucion(TipoAudio.INTRO, FonotecaSeleccion.clave(primera.titulo, primera.artista), radio = true) {
+            introRadio(primera)
+        }
+
+    private suspend fun locucion(
+        tipo: TipoAudio,
+        clave: String,
+        radio: Boolean,
+        reusable: (String) -> Boolean = { true },
+        guion: suspend () -> String,
+    ): Locucion? {
+        val franja = franjaAhora()
+        val elevenListo = ClavesIA.hayEleven && !elevenEnPausa()
+        val primeroGuardado = Jinx.ahorro.value || !elevenListo
+        suspend fun guardado(): Locucion? {
+            val (a, f) = FonotecaJinx.elegir(tipo, clave, franja, radio, DESCANSO_CANCION_MS)
+                ?: FonotecaJinx.elegir(tipo.respaldo, null, franja, radio, DESCANSO_GENERICO_MS)
+                ?: return null
+            val limpio = EtiquetasVoz.quitar(a.guion)
+            recordar(limpio)
+            return Locucion(limpio, f)
+        }
+        if (primeroGuardado) guardado()?.let { return it }
+        val texto = guion()
+        if (elevenListo) {
+            val archivo = elevenONull(texto)
+            if (archivo != null) {
+                if (reusable(texto)) {
+                    // Si habla del momento del día, solo se reusa a esa hora.
+                    val conMomento = MENCIONA_MOMENTO.containsMatchIn(texto)
+                    FonotecaJinx.guardar(
+                        archivo, texto, tipo, clave,
+                        franja = if (conMomento) franja else null,
+                        radio = radio && "radio jinx" in texto.lowercase(),
+                    )
+                }
+                return Locucion(EtiquetasVoz.quitar(texto), archivo)
+            }
+            // ElevenLabs falló: mejor su voz guardada que la del teléfono.
+            if (!primeroGuardado) guardado()?.let { return it }
+        }
+        val limpio = EtiquetasVoz.quitar(texto)
+        return sistema(limpio)?.let { Locucion(limpio, it) }
+    }
+
+    /**
+     * Graba frases sueltas (sin nombrar canciones) para la fonoteca: sirven entre
+     * cualquier par de canciones, para Jinx a petición y para abrir Radio Jinx.
+     * Devuelve cuántas se guardaron; [progreso] recibe (hechas, total).
+     */
+    suspend fun grabarFrasesSueltas(progreso: (Int, Int) -> Unit): Result<Int> = runCatching {
+        if (!ClavesIA.hayEleven) error("Primero pon tu clave y tu voz de ElevenLabs.")
+        reintentarEleven()
+        val frases = (if (ClavesIA.hayClaude) runCatching { frasesSueltasDeClaude() }.getOrNull() else null)
+            ?.takeIf { it.size >= 8 } ?: FRASES_SUELTAS
+        frases.forEachIndexed { i, (tipo, guion) ->
+            progreso(i, frases.size)
+            val archivo = elevenOConError(guion)
+            FonotecaJinx.guardar(archivo, guion, tipo, null, null, radio = tipo == TipoAudio.GEN_INTRO)
+        }
+        progreso(frases.size, frases.size)
+        frases.size
+    }
+
+    private suspend fun frasesSueltasDeClaude(): List<Pair<TipoAudio, String>> {
+        val usuario = buildString {
+            append("Vas a grabar frases sueltas para tu archivo de audio: se reproducen muchas veces y en cualquier ")
+            append("momento, así que NO menciones ninguna canción, artista, hora ni día. Que suenen a ti: traviesa, ")
+            append("caótica y cariñosa con el oyente. Cada una de una o dos oraciones, menos de 160 caracteres.\n")
+            append("Escribe exactamente 20 líneas, cada una empezando con su tipo y dos puntos:\n")
+            append("- 10 con ENTRE: para decir entre dos canciones, encima del inicio de la que sigue (retos, chistes, súbele).\n")
+            append("- 5 con AHORA: cuando el oyente te llama a mitad de una canción.\n")
+            append("- 5 con INTRO: abres Radio Jinx, la estación que armas con su música (di el nombre de la estación).\n")
+            append(ACTUACION).append('\n')
+            append("Solo las 20 líneas, sin numerarlas.")
+        }
+        val respuesta = ClaudeIA.texto(SISTEMA_SUELTAS, usuario)
+        return respuesta.lineSequence().mapNotNull { linea ->
+            val l = linea.trim().trimStart('-', '•', ' ')
+            val tipo = when {
+                l.startsWith("ENTRE:", true) -> TipoAudio.GEN_ENTRE
+                l.startsWith("AHORA:", true) -> TipoAudio.GEN_AHORA
+                l.startsWith("INTRO:", true) -> TipoAudio.GEN_INTRO
+                else -> return@mapNotNull null
+            }
+            val texto = l.substringAfter(':').trim().trim('"', '«', '»').take(200)
+            if (texto.isBlank()) null else tipo to texto
+        }.toList()
+    }
+
+
     /** La frase para el paso de [anterior] a [siguiente]. */
     suspend fun frase(anterior: PistaJinx?, siguiente: PistaJinx, radio: Boolean = false): String {
         val texto = if (ClavesIA.hayClaude) {
@@ -82,7 +202,7 @@ class VozJinx(context: Context) {
         append("tú eliges qué suena según lo que más escucha, la hora y lo que se salta. ")
         append("Da la bienvenida al aire como locutora que abre su programa, con energía, y presenta la primera canción.\n")
         append("Primera canción: «${primera.titulo}» de ${primera.artista}.\n")
-        append("Hora del oyente: ${horaAhora()}.\n")
+        agregarMomentoYActuacion()
         agregarRecientes()
     }
 
@@ -214,7 +334,7 @@ class VozJinx(context: Context) {
         append("El oyente tocó dos veces tu botón: quiere que hables YA, a mitad de canción.\n")
         append("Está sonando: «${actual.titulo}» de ${actual.artista}.\n")
         append("Comenta esta canción o al artista (no presentes otra), como si te metieras al aire de sorpresa.\n")
-        append("Hora del oyente: ${horaAhora()}.\n")
+        agregarMomentoYActuacion()
         agregarRecientes()
     }
 
@@ -225,7 +345,22 @@ class VozJinx(context: Context) {
         }
     }
 
-    private fun horaAhora() = LocalTime.now().let { "%02d:%02d".format(it.hour, it.minute) }
+    private fun franjaAhora() = Franja.de(LocalTime.now().hour)
+
+    /**
+     * El momento del día (no la hora exacta: la frase se guarda y se reusa otro día) y
+     * cómo actuarla con las etiquetas de ElevenLabs v3.
+     */
+    private fun StringBuilder.agregarMomentoYActuacion() {
+        val momento = when (franjaAhora()) {
+            Franja.MADRUGADA -> "de madrugada"
+            Franja.MANANA -> "de mañana"
+            Franja.TARDE -> "de tarde"
+            Franja.NOCHE -> "de noche"
+        }
+        append("Es $momento para el oyente (no digas la hora exacta).\n")
+        append(ACTUACION).append('\n')
+    }
 
     private fun fraseEnlatadaAhora(actual: PistaJinx): String {
         val s = "«${actual.titulo}»"
@@ -251,7 +386,11 @@ class VozJinx(context: Context) {
             }
             anterior?.let { append("Acaba de sonar: «${it.titulo}» de ${it.artista}.\n") }
             append("Lo que sigue: «${siguiente.titulo}» de ${siguiente.artista}.\n")
-            append("Hora del oyente: ${horaAhora()}.\n")
+            if (anterior != null) {
+                append("Esta frase se guarda para volver a decirla cuando regrese «${siguiente.titulo}», ")
+                append("después de otra canción: puedes reaccionar a lo que acaba de sonar, pero sin decir su nombre ni el de su artista.\n")
+            }
+            agregarMomentoYActuacion()
             agregarRecientes()
         }
         return pedirAClaude(usuario)
@@ -267,10 +406,10 @@ class VozJinx(context: Context) {
             )
         } ?: emptyList()
         val solas = listOf(
-            "Aquí Jinx, secuestrando tus audífonos otra vez. Ahí te va $s.",
-            "Si alguien pregunta, tú no me viste. Suena $s.",
-            "Tres, dos, uno… ¡kabum! $s.",
-            "Esto se va a poner bueno: $s. No me lo agradezcas.",
+            "[mischievously] Aquí Jinx, secuestrando tus audífonos otra vez. Ahí te va $s.",
+            "[whispers] Si alguien pregunta, tú no me viste. [laughs] Suena $s.",
+            "Tres, dos, uno… [shouts] ¡kabum! $s.",
+            "[excited] Esto se va a poner bueno: $s. [sarcastic] No me lo agradezcas.",
         )
         return (conAnterior + solas).random()
     }
@@ -279,20 +418,35 @@ class VozJinx(context: Context) {
 
     /** Convierte [texto] en un archivo de audio. null si no hubo forma. */
     suspend fun sintetizar(texto: String): File? {
+        if (ClavesIA.hayEleven && !elevenEnPausa()) elevenONull(texto)?.let { return it }
+        return sistema(EtiquetasVoz.quitar(texto))
+    }
+
+    /** ElevenLabs, o null si falló (y entonces descansa un rato y avisa en Ajustes). */
+    private suspend fun elevenONull(guion: String): File? {
         limpiarViejos()
-        if (ClavesIA.hayEleven && !elevenEnPausa()) {
-            val r = runCatching { eleven(texto) }
-            r.getOrNull()?.let {
-                Jinx.avisar(null)
-                return it
-            }
-            val e = r.exceptionOrNull()
-            // Sin créditos o con la clave mal no tiene caso insistir en cada canción:
-            // se descansa un rato (o hasta que cambies la clave/voz en Ajustes).
-            pausarEleven(if (e is ErrorEleven) e.pausaMs else PAUSA_CORTA_MS)
-            Jinx.avisar(e?.message ?: "ElevenLabs no respondió: Jinx usa la voz del teléfono.")
+        val r = runCatching { eleven(guion) }
+        r.getOrNull()?.let {
+            Jinx.avisar(null)
+            return it
         }
-        return sistema(texto)
+        val e = r.exceptionOrNull()
+        // Sin créditos o con la clave mal no tiene caso insistir en cada canción:
+        // se descansa un rato (o hasta que cambies la clave/voz en Ajustes).
+        pausarEleven(if (e is ErrorEleven) e.pausaMs else PAUSA_CORTA_MS)
+        Jinx.avisar(e?.message ?: "ElevenLabs no respondió: Jinx usa su voz guardada o la del teléfono.")
+        return null
+    }
+
+    /** ElevenLabs o una excepción con el motivo (para grabar frases sueltas). */
+    private suspend fun elevenOConError(guion: String): File {
+        limpiarViejos()
+        return try {
+            eleven(guion).also { Jinx.avisar(null) }
+        } catch (e: Exception) {
+            if (e is ErrorEleven) pausarEleven(e.pausaMs)
+            throw IllegalStateException(e.message ?: "ElevenLabs no respondió.")
+        }
     }
 
     /**
@@ -302,15 +456,19 @@ class VozJinx(context: Context) {
      * ElevenLabs no acepta ese modelo o el idioma, se vuelve al multilingüe.
      */
     private suspend fun eleven(texto: String): File = withContext(Dispatchers.IO) {
-        if (!sinIdiomaFijo) {
+        // Del más expresivo al más compatible: se queda con el primero que acepte la cuenta.
+        var archivo: File? = null
+        while (archivo == null) {
+            val (modelo, idioma) = MODELOS[modeloActual.coerceAtMost(MODELOS.lastIndex)]
+            val guion = if (modelo == MODELO_V3) texto else EtiquetasVoz.quitar(texto)
             try {
-                return@withContext elevenCon(texto, MODELO_ES, "es")
+                archivo = elevenCon(guion, modelo, idioma)
             } catch (e: ErrorEleven) {
-                if (!e.porModelo) throw e
-                sinIdiomaFijo = true
+                if (!e.porModelo || modeloActual >= MODELOS.lastIndex) throw e
+                modeloActual++
             }
         }
-        elevenCon(texto, MODELO_RESPALDO, null)
+        archivo
     }
 
     private fun elevenCon(texto: String, modelo: String, idioma: String?): File {
@@ -321,11 +479,18 @@ class VozJinx(context: Context) {
             .apply { if (idioma != null) put("language_code", idioma) }
             .put(
                 "voice_settings",
-                JSONObject()
-                    .put("stability", 0.35)
-                    .put("similarity_boost", 0.8)
-                    .put("style", 0.55)
-                    .put("use_speaker_boost", true),
+                if (modelo == MODELO_V3) {
+                    // v3 solo acepta tres estabilidades: 0 (creativa) es la que más actúa.
+                    JSONObject()
+                        .put("stability", 0.0)
+                        .put("similarity_boost", 0.8)
+                } else {
+                    JSONObject()
+                        .put("stability", 0.3)
+                        .put("similarity_boost", 0.8)
+                        .put("style", 0.7)
+                        .put("use_speaker_boost", true)
+                },
             )
         val req = Request.Builder()
             .url("https://api.elevenlabs.io/v1/text-to-speech/$voz?output_format=mp3_44100_128")
@@ -347,9 +512,10 @@ class VozJinx(context: Context) {
                     }
                 }.getOrDefault("").take(160)
                 throw when {
-                    idioma != null && (r.code == 400 || r.code == 422) && "api_key" !in detalle &&
-                        ("language" in detalle || "model" in detalle) ->
-                        ErrorEleven("ElevenLabs no aceptó fijar el idioma.", 0, porModelo = true)
+                    (r.code == 400 || r.code == 422 || r.code == 403) && "api_key" !in detalle &&
+                        "quota" !in detalle && "credits" !in detalle &&
+                        ("language" in detalle || "model" in detalle || "stability" in detalle) ->
+                        ErrorEleven("ElevenLabs no aceptó el modelo $modelo.", 0, porModelo = true)
                     "quota" in detalle || "credits" in detalle -> ErrorEleven(
                         "Se acabaron tus créditos de ElevenLabs: Jinx usa la voz del teléfono hasta que se renueven.",
                         PAUSA_LARGA_MS,
@@ -452,11 +618,59 @@ class VozJinx(context: Context) {
         @Volatile
         var pausa: Pair<String, Long>? = null
 
-        /** ElevenLabs rechazó fijar el idioma: se usa el multilingüe sin él. */
+        /** El modelo de [MODELOS] que aceptó la cuenta (del proceso). */
         @Volatile
-        var sinIdiomaFijo = false
-        const val MODELO_ES = "eleven_flash_v2_5"
-        const val MODELO_RESPALDO = "eleven_multilingual_v2"
+        var modeloActual = 0
+        const val MODELO_V3 = "eleven_v3"
+        /**
+         * v3 es el que actúa (risas, susurros, cambios de energía). Si la cuenta no lo
+         * acepta, Flash v2.5 con el español fijado y, al final, el multilingüe.
+         */
+        val MODELOS = listOf(
+            MODELO_V3 to "es",
+            MODELO_V3 to null,
+            "eleven_flash_v2_5" to "es",
+            "eleven_multilingual_v2" to null,
+        )
+
+        /** Una presentación de la misma canción no se repite antes de esto. */
+        const val DESCANSO_CANCION_MS = 3 * 24 * 60 * 60_000L
+        /** Una frase suelta no se repite antes de esto. */
+        const val DESCANSO_GENERICO_MS = 3 * 60 * 60_000L
+
+        /** Palabras que atan una frase a un momento del día. */
+        val MENCIONA_MOMENTO = Regex("(?i)(mañana|tarde|noche|madrugada|desayun|almuerz|cena|dormir|despiert|desvel)")
+
+        /** Cómo actuar: etiquetas que ElevenLabs v3 interpreta (no se pronuncian). */
+        const val ACTUACION = "Tu voz la hace un motor que actúa con etiquetas en inglés entre corchetes, " +
+            "por ejemplo [laughs], [giggles], [whispers], [excited], [sarcastic], [mischievously], [sighs], " +
+            "[gasps] o [shouts]. Pon una o dos justo donde van (nunca más), y usa signos (¡!, ¿?, …) para dar " +
+            "ritmo. El resto, en español."
+
+        val SISTEMA_SUELTAS = """
+            Eres Jinx, la locutora de una app de música que también se llama Jinx.
+            Personalidad: traviesa, caótica, juguetona y un poco descarada, con humor
+            ácido pero cariñoso con quien escucha. Hablas español mexicano casual.
+            Sin emojis, hashtags ni acotaciones entre paréntesis.
+        """.trimIndent()
+
+        /** Frases sueltas cuando no hay clave de Claude para escribirlas. */
+        val FRASES_SUELTAS = listOf(
+            TipoAudio.GEN_ENTRE to "[mischievously] Aquí Jinx, secuestrando tus audífonos otra vez. ¡Súbele!",
+            TipoAudio.GEN_ENTRE to "[whispers] Si alguien pregunta, tú no me viste. [laughs] Ahí va la que sigue.",
+            TipoAudio.GEN_ENTRE to "Tres, dos, uno… [shouts] ¡kabum! Que empiece el desastre.",
+            TipoAudio.GEN_ENTRE to "[excited] Esto se va a poner bueno. [sarcastic] No me lo agradezcas, ya sé que soy increíble.",
+            TipoAudio.GEN_ENTRE to "[giggles] ¿Sigues ahí? Claro que sí, nadie se va cuando pongo yo la música.",
+            TipoAudio.GEN_ENTRE to "Te reto a no mover la cabeza con esta. [laughs] Perdiste.",
+            TipoAudio.GEN_ENTRE to "[sighs] Ay, qué buen gusto tienes… a veces. Esta sí te la apruebo.",
+            TipoAudio.GEN_ENTRE to "[mischievously] Prometo no hablar encima de la canción. [whispers] Mentira.",
+            TipoAudio.GEN_AHORA to "[gasps] ¿Me llamabas? Aquí estoy, como siempre, metiéndome donde no me llaman.",
+            TipoAudio.GEN_AHORA to "[laughs] Interrumpo nada más para decirte que esta está buenísima. Ya, ya me voy.",
+            TipoAudio.GEN_AHORA to "[whispers] Shhh… disfrútala. [excited] ¡Bueno, ya, sí hablo!",
+            TipoAudio.GEN_INTRO to "[excited] ¡Bienvenidos a Radio Jinx! Tu música, mis reglas, y nadie se queja.",
+            TipoAudio.GEN_INTRO to "[mischievously] Estás escuchando Radio Jinx, la única estación que sabe lo que te gusta. [laughs] Arrancamos.",
+            TipoAudio.GEN_INTRO to "Radio Jinx, al aire. [shouts] ¡Súbele, que esto empieza ya!",
+        )
         const val PAUSA_CORTA_MS = 5 * 60_000L
         const val PAUSA_LARGA_MS = 6 * 60 * 60_000L
 

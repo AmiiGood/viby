@@ -15,3 +15,6 @@ Sin ideas elegidas por ahora. Notas para quien siga:
   radio llevan una marca en sus metadatos: si no la tienen, la radio está apagada.
 - El respaldo vive en `data/Respaldo.kt`; `data/RemapeoCanciones.kt` reconoce las
   canciones en otra carpeta u otro teléfono (con pruebas).
+- La voz guardada: `data/FonotecaJinx.kt` (disco y copia en `Jinx/voz`) y
+  `data/FonotecaSeleccion.kt` (qué audio toca, con pruebas). `VozJinx.locucion` decide
+  entre lo guardado, ElevenLabs y la voz del teléfono.

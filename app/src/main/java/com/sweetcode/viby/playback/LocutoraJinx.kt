@@ -108,15 +108,14 @@ class LocutoraJinx(
         val pista = item.pista() ?: return
         val id = item.mediaId
         hablaJob = scope.launch {
-            val texto = voz.introRadio(pista)
-            val archivo = voz.sintetizar(texto) ?: return@launch
+            val l = voz.bienvenidaRadio(pista) ?: return@launch
             var espera = 0L
             while (crossfade.fundiendo && espera < FUNDIDO_MAX_MS) {
                 delay(100)
                 espera += 100
             }
             if (a.currentMediaItem?.mediaId != id || !a.playWhenReady) return@launch
-            decir(Preparado(id, texto, archivo))
+            decir(Preparado(id, l.texto, l.archivo))
             prepararSiToca()
         }
     }
@@ -139,8 +138,7 @@ class LocutoraJinx(
             val id = item.mediaId
             Jinx.decir(PENSANDO)
             val p = try {
-                val texto = voz.fraseAhora(pista)
-                voz.sintetizar(texto)?.let { Preparado(id, texto, it) }
+                voz.ahora(pista)?.let { Preparado(id, it.texto, it.archivo) }
             } finally {
                 if (Jinx.diciendo.value == PENSANDO) Jinx.decir(null)
             } ?: return@launch
@@ -199,9 +197,8 @@ class LocutoraJinx(
         prepJob?.cancel()
         preparandoHacia = hacia
         prepJob = scope.launch {
-            val texto = voz.frase(desde, pista, radio = Jinx.radio.value)
-            val archivo = voz.sintetizar(texto) ?: return@launch
-            preparado = Preparado(hacia, texto, archivo)
+            val l = voz.transicion(desde, pista, radio = Jinx.radio.value) ?: return@launch
+            preparado = Preparado(hacia, l.texto, l.archivo)
         }
     }
 
@@ -212,8 +209,7 @@ class LocutoraJinx(
             // (saltaste a otra canción), se hace ahora y se dice si aún hay intro.
             if (preparado?.haciaId != id && preparandoHacia == id) prepJob?.join()
             val p = preparado?.takeIf { it.haciaId == id } ?: run {
-                val texto = voz.frase(previa, actual, radio = Jinx.radio.value)
-                voz.sintetizar(texto)?.let { Preparado(id, texto, it) }
+                voz.transicion(previa, actual, radio = Jinx.radio.value)?.let { Preparado(id, it.texto, it.archivo) }
             } ?: return@launch
             preparado = null
             if (a.currentMediaItem?.mediaId != id) return@launch

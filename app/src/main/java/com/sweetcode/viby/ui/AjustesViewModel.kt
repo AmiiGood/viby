@@ -116,6 +116,36 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------ fonoteca
+
+    /** Ahorrar créditos: primero los audios guardados de Jinx. */
+    val ahorroJinx: StateFlow<Boolean> = Jinx.ahorro
+    fun setAhorroJinx(valor: Boolean) = Jinx.setAhorro(valor)
+
+    /** Audios guardados (todos, frases sueltas). */
+    val fonoteca: StateFlow<Pair<Int, Int>> = com.sweetcode.viby.data.FonotecaJinx.cuantos
+
+    private val _grabando = MutableStateFlow<Pair<Int, Int>?>(null)
+    /** Grabando frases sueltas: (hechas, total), o null. */
+    val grabando: StateFlow<Pair<Int, Int>?> = _grabando.asStateFlow()
+
+    private val _resultadoGrabar = MutableStateFlow<String?>(null)
+    val resultadoGrabar: StateFlow<String?> = _resultadoGrabar.asStateFlow()
+
+    fun grabarFrasesSueltas() {
+        if (_grabando.value != null) return
+        _grabando.value = 0 to 0
+        _resultadoGrabar.value = null
+        viewModelScope.launch {
+            val r = voz.grabarFrasesSueltas { hechas, total -> _grabando.value = hechas to total }
+            _grabando.value = null
+            _resultadoGrabar.value = r.fold(
+                { "Listo: $it frases nuevas guardadas." },
+                { "Se detuvo: ${it.message}" },
+            )
+        }
+    }
+
     // ------------------------------------------------------------ claves de IA
 
     val claveClaude: StateFlow<String> = ClavesIA.anthropic

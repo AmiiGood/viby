@@ -31,6 +31,7 @@ object Jinx {
     private const val PREFS = "viby_jinx"
     private const val K_ACTIVO = "activo"
     private const val K_FRECUENCIA = "frecuencia"
+    private const val K_AHORRO = "ahorro"
 
     private var prefs: SharedPreferences? = null
 
@@ -52,6 +53,10 @@ object Jinx {
     /** Jinx a petición: doble toque al rayo y habla ya de lo que suena. */
     val peticiones: SharedFlow<Unit> = _peticiones.asSharedFlow()
 
+    private val _ahorro = MutableStateFlow(false)
+    /** Ahorrar créditos: Jinx usa primero sus audios guardados y solo pide lo que falte. */
+    val ahorro: StateFlow<Boolean> = _ahorro.asStateFlow()
+
     private val _radio = MutableStateFlow(false)
     /** Está sonando Radio Jinx (lo decide el servicio de audio por lo que suena). */
     val radio: StateFlow<Boolean> = _radio.asStateFlow()
@@ -63,6 +68,13 @@ object Jinx {
         _activo.value = p.getBoolean(K_ACTIVO, false)
         _frecuencia.value = runCatching { FrecuenciaJinx.valueOf(p.getString(K_FRECUENCIA, null)!!) }
             .getOrDefault(FrecuenciaJinx.NORMAL)
+        _ahorro.value = p.getBoolean(K_AHORRO, false)
+        FonotecaJinx.init(ctx)
+    }
+
+    fun setAhorro(valor: Boolean) {
+        _ahorro.value = valor
+        prefs?.edit()?.putBoolean(K_AHORRO, valor)?.apply()
     }
 
     fun set(valor: Boolean) {
