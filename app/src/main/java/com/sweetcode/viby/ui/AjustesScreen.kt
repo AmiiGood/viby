@@ -64,6 +64,7 @@ fun AjustesScreen(
     buscandoActualizacion: Boolean = false,
     resultadoActualizacion: String? = null,
     onBuscarActualizacion: () -> Unit = {},
+    onAbrirResumen: () -> Unit = {},
 ) {
     val soloWifi by vm.soloConWifi.collectAsStateWithLifecycle()
     val red by vm.red.collectAsStateWithLifecycle()
@@ -254,8 +255,8 @@ fun AjustesScreen(
             Titulo("Tu historial")
             Text(
                 "Jinx apunta qué canciones de tu biblioteca escuchas (no la radio) para " +
-                    "armarte más adelante tu resumen: lo más escuchado, tus artistas, tus " +
-                    "horas. Se queda solo en tu teléfono.",
+                    "armarte tu resumen: lo más escuchado, tus artistas, tus horas. Se " +
+                    "queda solo en tu teléfono.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -275,6 +276,9 @@ fun AjustesScreen(
                 OutlinedButton(onClick = { confirmarBorrado = true }, enabled = escuchadas > 0) {
                     Text("Borrar historial")
                 }
+            }
+            androidx.compose.material3.Button(onClick = onAbrirResumen, enabled = escuchadas > 0) {
+                Text("Ver tu semana con Jinx")
             }
 
             Titulo("Acerca de")

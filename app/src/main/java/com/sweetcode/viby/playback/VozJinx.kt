@@ -75,6 +75,51 @@ class VozJinx(context: Context) {
         return final
     }
 
+    /**
+     * Jinx comenta tu resumen de escucha («Tu semana con Jinx»). Con Claude, algo
+     * nuevo sobre tus datos; sin él, una frase armada con los mismos datos.
+     */
+    suspend fun comentarioResumen(r: com.sweetcode.viby.data.ResumenEscucha): String {
+        val texto = if (ClavesIA.hayClaude) {
+            runCatching { pedirAClaude(usuarioResumen(r)) }
+                .onFailure { Jinx.avisar(it.message) }
+                .getOrNull()
+        } else null
+        return texto?.takeIf { it.isNotBlank() } ?: comentarioEnlatado(r)
+    }
+
+    private fun usuarioResumen(r: com.sweetcode.viby.data.ResumenEscucha): String = buildString {
+        val cuando = when (r.periodo) {
+            com.sweetcode.viby.data.PeriodoResumen.SEMANA -> "los últimos 7 días"
+            com.sweetcode.viby.data.PeriodoResumen.MES -> "los últimos 30 días"
+            com.sweetcode.viby.data.PeriodoResumen.SIEMPRE -> "desde que lo usa"
+        }
+        append("Esta vez no presentas una canción: comentas el resumen de lo que escuchó el oyente en $cuando, ")
+        append("como locutora que lo conoce y lo molesta con cariño. Puedes usar hasta tres oraciones cortas ")
+        append("(menos de 280 caracteres). Elige uno o dos datos jugosos, no los recites todos.\n")
+        append("Minutos escuchados: ${r.minutos}. Canciones escuchadas: ${r.escuchas} (${r.cancionesDistintas} distintas).\n")
+        r.topArtistas.firstOrNull()?.let { append("Artista número uno: ${it.nombre} (${it.ms / 60_000} min).\n") }
+        if (r.topArtistas.size > 1) append("Le siguen: ${r.topArtistas.drop(1).joinToString { it.nombre }}.\n")
+        r.topCanciones.firstOrNull()?.let { append("Canción más repetida: «${it.titulo}» de ${it.artista}, ${it.veces} veces.\n") }
+        r.obsesion?.let { append("Obsesión: «${it.titulo}» sonó ${it.veces} veces en un solo día.\n") }
+        r.momento?.let { append("Escucha más $it (sobre todo a las ${r.horaPico}:00).\n") }
+        if (r.racha >= 2) append("Racha: ${r.racha} días seguidos con música.\n")
+        agregarRecientes()
+    }
+
+    private fun comentarioEnlatado(r: com.sweetcode.viby.data.ResumenEscucha): String {
+        val artista = r.topArtistas.firstOrNull()?.nombre
+        val cancion = r.topCanciones.firstOrNull()
+        val opciones = buildList {
+            if (artista != null) add("${r.minutos} minutos conmigo y ${artista} se llevó la corona. No me pongo celosa… bueno, tantito.")
+            if (cancion != null && cancion.veces >= 3) add("«${cancion.titulo}» ${cancion.veces} veces. ¿Estás bien? ¿Quieres hablar de eso?")
+            r.momento?.let { add("Eres de los que le suben al volumen $it. Anotado: ahí es cuando más me escuchas.") }
+            if (r.racha >= 3) add("${r.racha} días seguidos sin soltarme. Esto ya es una relación, eh.")
+            add("${r.escuchas} canciones y ni una sola queja mía. Bueno, casi ninguna.")
+        }
+        return opciones.random()
+    }
+
     private fun recordar(frase: String) {
         recientes.addLast(frase)
         while (recientes.size > 6) recientes.removeFirst()

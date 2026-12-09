@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Close
@@ -133,6 +134,7 @@ fun HomeScreen(
     vm: PlayerViewModel,
     onOpenDownload: () -> Unit,
     onOpenMezclas: () -> Unit,
+    onOpenResumen: () -> Unit = {},
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
@@ -202,6 +204,9 @@ fun HomeScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+                        IconButton(onClick = onOpenResumen) {
+                            Icon(Icons.Rounded.Insights, contentDescription = "Tu semana con Jinx")
                         }
                         IconButton(onClick = onOpenMezclas) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = "Mezclas")

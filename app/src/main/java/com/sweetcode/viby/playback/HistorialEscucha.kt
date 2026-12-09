@@ -7,18 +7,28 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.sweetcode.viby.data.Historial
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
  * Apunta en silencio lo que escuchas de tu biblioteca, para el futuro Jinx Wrapped.
  *
  * Cuenta el tiempo que de verdad sonó (sin pausas) y, al pasar a otra canción, la
- * guarda si sonó al menos [MINIMO_MS]. La radio no cuenta. Si la app se cierra a
- * media canción, lo escuchado hasta la última pausa se guarda al volver a abrirla.
+ * guarda si sonó al menos [MINIMO_MS]. La radio no cuenta. Mientras suena, cada
+ * [GUARDA_MS] deja lo escuchado como pendiente: si el sistema cierra la app a media
+ * canción (sonando o en pausa), se apunta al volver a abrirla.
  * Todo queda en el teléfono (ver [Historial]).
  */
 @UnstableApi
-class HistorialEscucha(context: Context, private val a: ExoPlayer) {
+class HistorialEscucha(
+    context: Context,
+    private val a: ExoPlayer,
+    private val scope: CoroutineScope,
+) {
 
     private val historial = Historial(context)
 
@@ -26,6 +36,7 @@ class HistorialEscucha(context: Context, private val a: ExoPlayer) {
     private var acumulado = 0L
     private var desde: Long? = null
     private var duracion = 0L
+    private var guardaJob: Job? = null
 
     fun iniciar() {
         historial.recuperarPendiente()
@@ -53,10 +64,24 @@ class HistorialEscucha(context: Context, private val a: ExoPlayer) {
                 } else {
                     sumar()
                     // Por si el sistema mata la app en pausa: queda como pendiente.
-                    actual?.let { if (acumulado >= MINIMO_MS) historial.guardarPendiente(conMs(it)) }
+                    guardarPendiente()
                 }
             }
         })
+        // Por si el sistema mata la app mientras suena (sin pasar por pausa).
+        guardaJob = scope.launch {
+            while (isActive) {
+                delay(GUARDA_MS)
+                if (a.isPlaying) guardarPendiente()
+            }
+        }
+    }
+
+    /** Deja lo escuchado de la canción en curso listo para recuperarse. */
+    private fun guardarPendiente() {
+        val o = actual ?: return
+        val enCurso = desde?.let { SystemClock.elapsedRealtime() - it } ?: 0L
+        if (acumulado + enCurso >= MINIMO_MS) historial.guardarPendiente(conMs(o, acumulado + enCurso))
     }
 
     private fun empezar(item: MediaItem?) {
@@ -87,8 +112,8 @@ class HistorialEscucha(context: Context, private val a: ExoPlayer) {
         desde = null
     }
 
-    private fun conMs(o: JSONObject): JSONObject = JSONObject(o.toString())
-        .put("ms", acumulado)
+    private fun conMs(o: JSONObject, ms: Long = acumulado): JSONObject = JSONObject(o.toString())
+        .put("ms", ms)
         .apply { if (duracion > 0) put("duracion", duracion) }
 
     /** Termina la canción en curso y la apunta si se escuchó lo suficiente. */
@@ -100,7 +125,10 @@ class HistorialEscucha(context: Context, private val a: ExoPlayer) {
         actual = null
     }
 
-    fun liberar() = cerrar()
+    fun liberar() {
+        guardaJob?.cancel()
+        cerrar()
+    }
 
     private fun esLocal(item: MediaItem): Boolean {
         val esquema = item.localConfiguration?.uri?.scheme
@@ -110,5 +138,7 @@ class HistorialEscucha(context: Context, private val a: ExoPlayer) {
     private companion object {
         /** Lo mínimo que tiene que sonar una canción para contar como escuchada. */
         const val MINIMO_MS = 30_000L
+        /** Cada cuánto se deja la canción en curso como pendiente mientras suena. */
+        const val GUARDA_MS = 20_000L
     }
 }

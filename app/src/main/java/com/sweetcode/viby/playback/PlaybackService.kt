@@ -112,7 +112,7 @@ class PlaybackService : MediaSessionService() {
             voz.iniciar()
         }
         // Lo que escuchas, apuntado en el teléfono para el futuro Jinx Wrapped.
-        historial = HistorialEscucha(applicationContext, player).also { it.iniciar() }
+        historial = HistorialEscucha(applicationContext, player, scope).also { it.iniciar() }
     }
 
     /**

@@ -111,7 +111,7 @@ la señal? Entra una estación suplente sola.
 | 🌙 **Temporizador** | Para dormirte con música: a una hora o al terminar la canción. |
 | 📱 **Widget y pantalla bloqueada** | Con portada y controles, tomando el color de lo que suena. |
 | 🔄 **Se actualiza solo** | Te avisa cuando sale una versión nueva. |
-| 📊 **Tu historial** | Jinx apunta lo que escuchas para armarte un resumen (próximamente). |
+| 📊 **Tu semana con Jinx** | Tu resumen de la semana, el mes o desde siempre: top 5, artistas, horas y rachas. Jinx lo comenta y lo compartes como tarjeta neón. |
 
 <p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
 

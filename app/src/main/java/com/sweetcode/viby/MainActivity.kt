@@ -60,6 +60,8 @@ import com.sweetcode.viby.ui.PlayerViewModel
 import com.sweetcode.viby.ui.PlaylistScreen
 import com.sweetcode.viby.ui.PlaylistViewModel
 import com.sweetcode.viby.ui.PlaylistIAScreen
+import com.sweetcode.viby.ui.ResumenScreen
+import com.sweetcode.viby.ui.ResumenViewModel
 import com.sweetcode.viby.ui.PlaylistIAViewModel
 import com.sweetcode.viby.ui.QueueScreen
 import com.sweetcode.viby.ui.RadioScreen
@@ -224,6 +226,7 @@ private fun VibyApp() {
                         onOpenPlaylist = { id -> nav.navigate("playlist/$id") },
                         onOpenFavorites = { nav.navigate("favorites") },
                         onOpenAjustes = { nav.navigate("ajustes") },
+                        onOpenResumen = { nav.navigate("resumen") },
                         listasVm = listasVm,
                         onOpenPlaylistIA = {
                             playlistIAVm.reiniciar()
@@ -266,6 +269,20 @@ private fun VibyApp() {
                         onBack = { nav.popBackStack() },
                     )
                 }
+                composable("resumen") {
+                    val resumenVm: ResumenViewModel = viewModel()
+                    // Cada vez que se entra, con lo último que se escuchó.
+                    LaunchedEffect(Unit) { resumenVm.recargar() }
+                    ResumenScreen(
+                        vm = resumenVm,
+                        onBack = { nav.popBackStack() },
+                        onReproducir = { ids ->
+                            val porId = biblioteca.associateBy { it.id }
+                            val lista = ids.mapNotNull { porId[it] }
+                            if (lista.isNotEmpty()) vm.play(lista, 0)
+                        },
+                    )
+                }
                 composable("search") { SearchScreen(vm) }
                 composable("ajustes") {
                     val actualizacion by updateVm.state.collectAsStateWithLifecycle()
@@ -276,6 +293,7 @@ private fun VibyApp() {
                         buscandoActualizacion = actualizacion.buscando,
                         resultadoActualizacion = actualizacion.resultado,
                         onBuscarActualizacion = { updateVm.buscar(forzar = true) },
+                        onAbrirResumen = { nav.navigate("resumen") },
                     )
                 }
                 composable("favorites") {

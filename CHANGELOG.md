@@ -1,0 +1,79 @@
+# Novedades de Jinx
+
+Todo lo que cambia en cada versión. El APK de cada una está en
+[Releases](https://github.com/AmiiGood/jinx-music/releases).
+
+## 2.2
+
+### Tu semana con Jinx
+- Nuevo resumen de lo que escuchas: minutos, tu top 5 de canciones, tus artistas,
+  a qué hora le subes y datos curiosos (rachas, tu día más musical, tu obsesión del momento).
+- Por semana, por mes o desde siempre.
+- Jinx lo comenta, y con un toque lo dice en voz alta.
+- Comparte tu resumen como una tarjeta neón lista para historias.
+- Entra desde el ícono de gráfica en Inicio o desde Ajustes → Tu historial.
+
+### Arreglos
+- El historial ya no pierde la canción que sonaba si el sistema cierra la app de golpe.
+
+## 2.1.1
+
+- El proyecto ahora vive en github.com/AmiiGood/jinx-music.
+- Las actualizaciones se buscan en la nueva dirección (la anterior sigue redirigiendo).
+
+## 2.1
+
+### Letras sincronizadas
+- La letra avanza con la canción, estilo karaoke, en la pantalla de reproducción.
+- Toca la tira para ver la letra completa; toca una línea para saltar a esa parte.
+- Las letras se guardan y funcionan sin internet.
+
+### Jinx a petición
+- Doble toque al rayo y Jinx habla en ese momento de lo que está sonando.
+- Funciona aunque el Modo Jinx esté apagado.
+
+### Tu historial
+- Jinx apunta lo que escuchas para armarte un resumen.
+- Se queda solo en tu teléfono y lo puedes borrar en Ajustes.
+
+## 2.0.3
+
+### Playlists con IA más listas
+- **Conoce lo reciente:** Claude sabe la fecha de hoy y, cuando pides algo nuevo,
+  busca en internet antes de armar la lista.
+- **Respeta el orden:** las canciones que se descargan entran en el lugar que les dio Claude.
+- **Ves lo que falta:** la playlist muestra cuántas canciones siguen descargándose.
+- **Agregar más con IA:** en cualquier playlist, pide más canciones en la misma línea
+  sin repetir las que ya tiene.
+
+## 2.0.2
+
+- Los avisos de actualización llegan solos: la app revisa cada hora y al volver a abrirla.
+- Nuevo botón **Buscar actualizaciones** en Ajustes → Acerca de.
+- El botón para generar una playlist con IA ya no queda aplastado.
+
+## 2.0.1
+
+- Jinx habla siempre en español, aunque la canción sea en inglés.
+- Si ElevenLabs falla, Ajustes dice por qué (y avisa si la clave no es una clave `sk_`).
+- En la radio ya no salen dos reproductores encimados.
+
+## 2.0
+
+### Modo Jinx, ahora locutora
+- Entre canción y canción baja la música y Jinx presenta lo que sigue, como en la radio.
+- Lo que dice lo escribe Claude y la voz sale de ElevenLabs (o de la voz del teléfono).
+- Elige qué tan seguido habla: en cada canción, cada dos o de vez en cuando.
+
+### Radio Caimán FM
+- La radio es ahora solo Caimán FM, con sus locutores, anuncios y cortes.
+- Puedes saltar el clip al aire y, si una estación se cae, entra una suplente sola.
+
+### Playlists con IA
+- Pídele a Claude una lista; usa lo que ya tienes y descarga lo que falta.
+- Las claves de Claude y ElevenLabs se ponen en Ajustes y se quedan en tu teléfono.
+
+---
+
+Versiones anteriores (1.x, cuando la app se llamaba Viby): ver
+[Releases](https://github.com/AmiiGood/jinx-music/releases).
