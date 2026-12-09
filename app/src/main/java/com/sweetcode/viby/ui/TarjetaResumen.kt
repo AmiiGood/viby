@@ -38,6 +38,7 @@ object TarjetaResumen {
     private const val AMARILLO = 0xFFFFE600.toInt()
     private const val FONDO = 0xFF07030A.toInt()
     private const val BLANCO = 0xFFFFFFFF.toInt()
+    private const val LADO_STICKER = 250f
 
     private val negraItalica = Typeface.create(Typeface.create("sans-serif-black", Typeface.NORMAL), Typeface.ITALIC)
     private val negra = Typeface.create("sans-serif-black", Typeface.NORMAL)
@@ -62,12 +63,16 @@ object TarjetaResumen {
         rayo(c, x0 + marca.measureText("JINX") + 58f, 262f, 130f)
 
         // Carátula de la canción más escuchada, girada como sticker.
-        r.topCanciones.firstOrNull()?.let { top -> caratula(context, top.id)?.let { stickerCaratula(c, it) } }
+        val conSticker = r.topCanciones.firstOrNull()
+            ?.let { top -> caratula(context, top.id) }
+            ?.also { stickerCaratula(c, it) } != null
 
-        // Minutos, en grande
+        // Minutos, en grande (se encoge si no cabe junto al sticker)
         var y = 520f
         val numero = "%,d".format(r.minutos)
         val pNum = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = negra; textSize = 210f; color = BLANCO }
+        val disponible = (if (conSticker) W - 80f - LADO_STICKER - 50f else W - x0) - x0
+        while (pNum.measureText(numero) > disponible && pNum.textSize > 110f) pNum.textSize -= 6f
         c.drawText(numero, x0 - 8f, y, pNum)
         texto(c, if (r.minutos == 1L) "minuto de música" else "minutos de música", x0, y + 62f, 42f, media, BLANCO, alpha = 200)
 
@@ -175,7 +180,7 @@ object TarjetaResumen {
     }.getOrNull()
 
     private fun stickerCaratula(c: Canvas, arte: Bitmap) {
-        val lado = 250f
+        val lado = LADO_STICKER
         val cx = W - 80f - lado / 2
         val cy = 520f
         c.save()
