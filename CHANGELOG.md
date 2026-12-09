@@ -3,6 +3,15 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.7
+
+### Jinx habla como persona, no como locutora
+- Nueva forma de hablar: una chava chilanga que se adueña de tu música, con frases
+  cortas, opiniones y reacciones de verdad, en vez de anunciar las canciones como en la radio.
+- Se acabaron las frases de locutor ("a continuación", "no se vayan", "el siguiente tema").
+- Usa las risas, suspiros y susurros con menos frecuencia y en mejores momentos.
+- Las frases de reserva (cuando no hay Claude) y las frases sueltas también cambiaron.
+
 ## 2.6
 
 ### Jinx con más personalidad
