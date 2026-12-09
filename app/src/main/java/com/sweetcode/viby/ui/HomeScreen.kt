@@ -261,7 +261,18 @@ fun HomeScreen(
                 else -> when (tab) {
                     Tab.SONGS -> {
                         val onPlay = remember(songs) { fn@{ i: Int -> vm.play(songs, i) } }
-                        SongList(songs, state.currentSong?.id, favorites, state.isPlaying, onPlay, onToggleFavorite, onAcciones = { acciones = it })
+                        val radio by vm.radioJinx.collectAsStateWithLifecycle()
+                        SongList(
+                            songs, state.currentSong?.id, favorites, state.isPlaying, onPlay, onToggleFavorite,
+                            onAcciones = { acciones = it },
+                            cabecera = {
+                                com.sweetcode.viby.ui.components.TarjetaRadioJinx(
+                                    alAire = radio,
+                                    onClick = vm::playRadioJinx,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            },
+                        )
                     }
 
                     Tab.ALBUMS -> AlbumList(songs, onOpenAlbum)
@@ -426,8 +437,10 @@ private fun SongList(
     onPlay: (Int) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onAcciones: ((Song) -> Unit)? = null,
+    cabecera: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+        if (cabecera != null) item(key = "cabecera") { cabecera() }
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             SongRow(
                 song = song,

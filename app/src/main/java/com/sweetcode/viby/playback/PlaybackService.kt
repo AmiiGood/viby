@@ -74,6 +74,7 @@ class PlaybackService : MediaLibraryService() {
     private var caiman: CaimanEngine? = null
     private var locutora: LocutoraJinx? = null
     private var historial: HistorialEscucha? = null
+    private var radio: RadioJinx? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -128,6 +129,8 @@ class PlaybackService : MediaLibraryService() {
         crossfade = fundido
         // Caimán FM: locutores, anuncios y cortes encima de la radio real.
         caiman = CaimanEngine(applicationContext, player, scope).also { it.iniciar() }
+        // Radio Jinx: antes que la locutora, para que ella ya sepa si está al aire.
+        radio = RadioJinx(applicationContext, player, scope, bibliotecaAuto).also { it.iniciar() }
         // Modo Jinx: la locutora habla entre canciones. Mientras habla, el crossfade
         // espera (los dos manejan el volumen del motor principal y no pueden pisarse).
         locutora = LocutoraJinx(applicationContext, player, scope, fundido).also { voz ->
@@ -464,6 +467,19 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // Radio Jinx (desde la app, el coche o por voz): la arma el servicio.
+            val unico = mediaItems.singleOrNull()
+            if (unico != null && (unico.mediaId == RadioJinx.ID ||
+                    unico.mediaId.isEmpty() && RadioJinx.esPedidoDeRadio(unico.requestMetadata.searchQuery?.toString()))
+            ) {
+                return futuro {
+                    val items = radio?.primerLote().orEmpty()
+                    if (items.isEmpty()) throw UnsupportedOperationException("No hay música para la radio")
+                    // Repetir una canción dejaría la radio atorada en ella.
+                    mediaSession.player.repeatMode = Player.REPEAT_MODE_OFF
+                    MediaSession.MediaItemsWithStartPosition(items, 0, C.TIME_UNSET)
+                }
+            }
             // La app ya manda cada canción con su URI: tal cual.
             if (mediaItems.all { it.localConfiguration != null }) {
                 return Futures.immediateFuture(

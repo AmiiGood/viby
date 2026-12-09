@@ -71,15 +71,54 @@ class LocutoraJinx(
         })
         scope.launch {
             Jinx.activo.collect { activo ->
-                if (activo) prepararSiToca() else {
-                    cortar()
-                    prepJob?.cancel()
-                    preparado = null
-                    contador = 0
-                }
+                if (activo) prepararSiToca() else if (!Jinx.radio.value) callarse()
+            }
+        }
+        scope.launch {
+            var alAire = Jinx.radio.value
+            Jinx.radio.collect { radio ->
+                if (radio && !alAire) presentarRadio()
+                if (!radio && alAire && !Jinx.activo.value) callarse()
+                alAire = radio
             }
         }
         scope.launch { Jinx.peticiones.collect { aPeticion() } }
+    }
+
+    /** Habla entre canciones con el modo Jinx encendido o mientras suena Radio Jinx. */
+    private fun activa() = Jinx.activo.value || Jinx.radio.value
+
+    /** Cada cuántas canciones habla: la del modo Jinx o, solo con la radio, cada dos. */
+    private fun cada() = if (Jinx.activo.value) Jinx.frecuencia.value.cada else CADA_EN_RADIO
+
+    private fun callarse() {
+        cortar()
+        prepJob?.cancel()
+        preparado = null
+        contador = 0
+    }
+
+    /** Arranca Radio Jinx: Jinx da la bienvenida encima de la primera canción. */
+    private fun presentarRadio() {
+        cortar()
+        prepJob?.cancel()
+        preparado = null
+        contador = 0
+        val item = a.currentMediaItem ?: return
+        val pista = item.pista() ?: return
+        val id = item.mediaId
+        hablaJob = scope.launch {
+            val texto = voz.introRadio(pista)
+            val archivo = voz.sintetizar(texto) ?: return@launch
+            var espera = 0L
+            while (crossfade.fundiendo && espera < FUNDIDO_MAX_MS) {
+                delay(100)
+                espera += 100
+            }
+            if (a.currentMediaItem?.mediaId != id || !a.playWhenReady) return@launch
+            decir(Preparado(id, texto, archivo))
+            prepararSiToca()
+        }
     }
 
     /**
@@ -129,13 +168,13 @@ class LocutoraJinx(
         val escuchado = SystemClock.elapsedRealtime() - inicioPista
         inicioPista = SystemClock.elapsedRealtime()
 
-        if (!Jinx.activo.value || item == null || nueva == null || !esLocal(item)) return
+        if (!activa() || item == null || nueva == null || !esLocal(item)) return
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
         // Saltando canciones a mano no se cuenta: Jinx habla cuando de verdad se escucha.
         val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || escuchado >= ESCUCHA_MINIMA_MS
         if (natural) {
             contador++
-            if (contador >= Jinx.frecuencia.value.cada) {
+            if (contador >= cada()) {
                 contador = 0
                 hablar(item.mediaId, previa, nueva)
             }
@@ -147,8 +186,8 @@ class LocutoraJinx(
 
     /** Si en el próximo cambio le toca hablar, deja la frase lista desde ya. */
     private fun prepararSiToca() {
-        if (!Jinx.activo.value) return
-        if (contador + 1 < Jinx.frecuencia.value.cada) return
+        if (!activa()) return
+        if (contador + 1 < cada()) return
         val i = a.nextMediaItemIndex
         if (i == C.INDEX_UNSET) return
         val siguiente = a.getMediaItemAt(i)
@@ -160,7 +199,7 @@ class LocutoraJinx(
         prepJob?.cancel()
         preparandoHacia = hacia
         prepJob = scope.launch {
-            val texto = voz.frase(desde, pista)
+            val texto = voz.frase(desde, pista, radio = Jinx.radio.value)
             val archivo = voz.sintetizar(texto) ?: return@launch
             preparado = Preparado(hacia, texto, archivo)
         }
@@ -173,7 +212,7 @@ class LocutoraJinx(
             // (saltaste a otra canción), se hace ahora y se dice si aún hay intro.
             if (preparado?.haciaId != id && preparandoHacia == id) prepJob?.join()
             val p = preparado?.takeIf { it.haciaId == id } ?: run {
-                val texto = voz.frase(previa, actual)
+                val texto = voz.frase(previa, actual, radio = Jinx.radio.value)
                 voz.sintetizar(texto)?.let { Preparado(id, texto, it) }
             } ?: return@launch
             preparado = null
@@ -291,5 +330,7 @@ class LocutoraJinx(
         const val FUNDIDO_MAX_MS = 15_000L
         /** Lo mínimo escuchado para que un salto a mano cuente como canción. */
         const val ESCUCHA_MINIMA_MS = 25_000L
+        /** Solo con Radio Jinx (modo Jinx apagado), habla cada tantas canciones. */
+        const val CADA_EN_RADIO = 2
     }
 }

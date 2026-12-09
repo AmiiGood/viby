@@ -786,16 +786,18 @@ private fun InfoPista(
         textAlign = TextAlign.Center,
     )
     // Tercer nivel: el álbum daba contexto y no estaba en ningún sitio.
-    val contexto = listOfNotNull(
+    val radio by Jinx.radio.collectAsStateWithLifecycle()
+    val album = listOfNotNull(
         song.album.ifBlank { null },
         state.currentStation?.subtitle?.ifBlank { null },
     ).firstOrNull()
+    val contexto = if (radio && state.currentStation == null) listOfNotNull("Radio Jinx", album).joinToString(" · ") else album
     if (contexto != null) {
         Spacer(Modifier.height(3.dp))
         Text(
             text = contexto,
             fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.34f),
+            color = if (radio) Color(0xFFFF2D95).copy(alpha = 0.8f) else Color.White.copy(alpha = 0.34f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),

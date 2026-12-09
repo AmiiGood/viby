@@ -296,6 +296,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         syncFromPlayer()
     }
 
+    /** Está sonando Radio Jinx. */
+    val radioJinx: StateFlow<Boolean> = com.sweetcode.viby.data.Jinx.radio
+
+    /**
+     * Pone Radio Jinx: una estación sin fin con tu biblioteca, presentada por Jinx.
+     * La cola la arma el servicio de audio (ver [com.sweetcode.viby.playback.RadioJinx]),
+     * igual que cuando se pide desde el coche.
+     */
+    fun playRadioJinx() {
+        val c = controller ?: return
+        if (radioJinx.value) {
+            if (!c.isPlaying) c.play()
+            return
+        }
+        baseOrder = emptyList()
+        c.setMediaItem(MediaItem.Builder().setMediaId(com.sweetcode.viby.playback.RadioJinx.ID).build())
+        c.prepare()
+        c.play()
+    }
+
     /** Clip de locución de Caimán FM que suena ahora ("ANUNCIO · Tacos El Pantano"). */
     val clipAlAire = CaimanAlAire.clip
 
@@ -420,6 +440,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         shuffleOn = !shuffleOn
         repo.saveShuffle(shuffleOn)
         _uiState.value = _uiState.value.copy(shuffleEnabled = shuffleOn)
+        // Radio Jinx ya va revuelta, y reordenar su cola le quitaría la marca de la radio.
+        if (com.sweetcode.viby.data.Jinx.radio.value) return
         val count = c.mediaItemCount
         if (count == 0) return
         val currentIndex = c.currentMediaItemIndex

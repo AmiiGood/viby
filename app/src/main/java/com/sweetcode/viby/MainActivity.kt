@@ -89,6 +89,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStop() {
+        super.onStop()
+        // El respaldo diario, al salir de la app (solo si toca: ver Respaldo).
+        com.sweetcode.viby.data.Respaldo.respaldarEnSegundoPlano(this)
+    }
 }
 
 @Composable
@@ -119,6 +125,10 @@ private fun VibyApp() {
     val listasGuardadas by listasVm.listas.collectAsStateWithLifecycle()
     LaunchedEffect(biblioteca, listasGuardadas.size) { listasVm.reconciliarIA(biblioteca) }
     val bajandoIA by listasVm.bajando.collectAsStateWithLifecycle()
+
+    // Respaldo: el aviso al reinstalar (con la biblioteca ya leída, para reconocer las canciones).
+    val respaldoVm: com.sweetcode.viby.ui.RespaldoViewModel = viewModel()
+    com.sweetcode.viby.ui.AvisosDeRespaldo(respaldoVm, bibliotecaLista = biblioteca.isNotEmpty())
 
     val state by vm.uiState.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
@@ -316,6 +326,7 @@ private fun VibyApp() {
                         resultadoActualizacion = actualizacion.resultado,
                         onBuscarActualizacion = { updateVm.buscar(forzar = true) },
                         onAbrirResumen = { nav.navigate("resumen") },
+                        respaldoVm = respaldoVm,
                     )
                 }
                 composable("favorites") {

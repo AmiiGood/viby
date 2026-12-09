@@ -52,6 +52,10 @@ object Jinx {
     /** Jinx a petición: doble toque al rayo y habla ya de lo que suena. */
     val peticiones: SharedFlow<Unit> = _peticiones.asSharedFlow()
 
+    private val _radio = MutableStateFlow(false)
+    /** Está sonando Radio Jinx (lo decide el servicio de audio por lo que suena). */
+    val radio: StateFlow<Boolean> = _radio.asStateFlow()
+
     fun init(ctx: Context) {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -77,4 +81,6 @@ object Jinx {
     fun pedirHablar() { _peticiones.tryEmit(Unit) }
 
     fun avisar(texto: String?) { _aviso.value = texto }
+
+    fun ponerRadio(valor: Boolean) { _radio.value = valor }
 }

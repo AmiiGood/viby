@@ -177,6 +177,7 @@ internal class BibliotecaAuto(private val context: Context) {
     }
 
     private fun paraTi(f: Foto, arte: Arte): List<MediaItem> = buildList {
+        if (f.canciones.isNotEmpty()) add(radioJinx(arte))
         if (f.top.isNotEmpty()) {
             val l = IdsAuto.lista(TipoLista.TOP)
             add(carpeta(l.id, "Lo que más escuchas", MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitulo = "Últimos $TOP_DIAS días", arte = arte.de(f.top.first()), jugable = true))
@@ -195,11 +196,12 @@ internal class BibliotecaAuto(private val context: Context) {
                 )
             )
         }
-        if (isEmpty()) add(accion(IdsAuto.TODO_ALEATORIO, "Todo en aleatorio", cuantas(f.canciones.size)))
+        if (size <= 1) add(accion(IdsAuto.TODO_ALEATORIO, "Todo en aleatorio", cuantas(f.canciones.size)))
     }
 
     suspend fun item(id: String, paquete: String): MediaItem? {
         if (id == IdsAuto.RAIZ) return raiz()
+        if (id == RadioJinx.ID) return radioJinx(Arte(paquete))
         val f = foto()
         val arte = Arte(paquete)
         return when (val d = IdsAuto.leer(id)) {
@@ -342,6 +344,41 @@ internal class BibliotecaAuto(private val context: Context) {
             MediaMetadata.MEDIA_TYPE_RADIO_STATION, jugable = true, navegable = false,
             arte = e.portada?.let { logos.logoGuardado(it) }?.let(arte::de),
         )
+
+    /** La estación sin fin: la arma el servicio al tocarla (ver [RadioJinx]). */
+    private fun radioJinx(arte: Arte): MediaItem = item(
+        RadioJinx.ID, RadioJinx.NOMBRE, "Tu música, elegida y presentada por Jinx",
+        MediaMetadata.MEDIA_TYPE_RADIO_STATION, jugable = true, navegable = false,
+        arte = portadaRadio()?.let(arte::de),
+    )
+
+    /** Portada de Radio Jinx para el coche: el rayo sobre el degradado neón, dibujada una vez. */
+    private fun portadaRadio(): File? {
+        val archivo = File(File(context.filesDir, "radio_art").apply { mkdirs() }, "radio_jinx_v1.png")
+        if (archivo.exists()) return archivo
+        return runCatching {
+            val lado = 512
+            val bmp = android.graphics.Bitmap.createBitmap(lado, lado, android.graphics.Bitmap.Config.ARGB_8888)
+            val lienzo = android.graphics.Canvas(bmp)
+            val pintura = android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(
+                    0f, 0f, lado.toFloat(), lado.toFloat(),
+                    intArrayOf(0xFFFF2D95.toInt(), 0xFFB44CFF.toInt(), 0xFF00E5FF.toInt()), null,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            lienzo.drawRect(0f, 0f, lado.toFloat(), lado.toFloat(), pintura)
+            androidx.core.content.ContextCompat.getDrawable(context, com.sweetcode.viby.R.drawable.ic_jinx_rayo)?.mutate()?.apply {
+                setTint(0xFF07030A.toInt())
+                val m = lado / 5
+                setBounds(m, m, lado - m, lado - m)
+                draw(lienzo)
+            }
+            archivo.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+            archivo
+        }.getOrNull()
+    }
 
     private fun accion(id: String, titulo: String, subtitulo: String?): MediaItem =
         item(id, titulo, subtitulo, MediaMetadata.MEDIA_TYPE_PLAYLIST, jugable = true, navegable = false)

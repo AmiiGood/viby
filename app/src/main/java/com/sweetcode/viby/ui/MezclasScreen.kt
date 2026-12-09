@@ -99,6 +99,10 @@ fun MezclasScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                val radio by player.radioJinx.collectAsStateWithLifecycle()
+                com.sweetcode.viby.ui.components.TarjetaRadioJinx(alAire = radio, onClick = player::playRadioJinx)
+            }
+            item {
                 Text(
                     "Hechas con tu música, sin conexión.",
                     style = MaterialTheme.typography.bodySmall,

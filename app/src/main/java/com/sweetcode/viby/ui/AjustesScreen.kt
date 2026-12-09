@@ -65,6 +65,7 @@ fun AjustesScreen(
     resultadoActualizacion: String? = null,
     onBuscarActualizacion: () -> Unit = {},
     onAbrirResumen: () -> Unit = {},
+    respaldoVm: RespaldoViewModel? = null,
 ) {
     val soloWifi by vm.soloConWifi.collectAsStateWithLifecycle()
     val red by vm.red.collectAsStateWithLifecycle()
@@ -280,6 +281,8 @@ fun AjustesScreen(
             androidx.compose.material3.Button(onClick = onAbrirResumen, enabled = escuchadas > 0) {
                 Text("Ver tu semana con Jinx")
             }
+
+            respaldoVm?.let { SeccionRespaldo(it) { t -> Titulo(t) } }
 
             Titulo("Acerca de")
             Text(

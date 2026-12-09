@@ -3,6 +3,27 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.5
+
+### Radio Jinx
+- Una estación sin fin hecha con tu música y conducida por Jinx: toca la tarjeta
+  **Radio Jinx** en Inicio o en Mezclas.
+- Jinx elige qué sigue según la hora, lo que más escuchas y tus favoritos, y de vez
+  en cuando te pone algo que nunca has escuchado.
+- Aprende de lo que te saltas: lo que pasas en los primeros segundos sale cada vez menos.
+- Abre con una bienvenida y habla entre canciones como en la radio, aunque el modo Jinx
+  esté apagado.
+- También en Android Auto (en **Para ti**) y por voz: "Ok Google, pon Radio Jinx".
+
+### Respaldo
+- Jinx guarda una vez al día tus playlists (con portada), favoritos, historial, canciones
+  ocultas y ajustes en la carpeta **Jinx** dentro de tu música.
+- Si reinstalas la app o cambias de teléfono copiando tu música, Jinx encuentra el
+  respaldo al elegir la carpeta y te ofrece restaurarlo.
+- Reconoce tus canciones aunque cambie la carpeta o pasen a la tarjeta SD.
+- En Ajustes puedes respaldar o restaurar cuando quieras.
+- Tus claves de Claude y ElevenLabs no se guardan en el respaldo.
+
 ## 2.4
 
 ### Jinx Wrapped

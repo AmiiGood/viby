@@ -16,6 +16,16 @@ data class Escucha(
     val ms: Long,
     val duracion: Long = 0L,
 ) {
+    /** La línea JSON tal como se guarda en el historial. */
+    fun json(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("titulo", titulo)
+        .put("artista", artista)
+        .put("album", album)
+        .put("inicio", inicio)
+        .put("ms", ms)
+        .apply { if (duracion > 0) put("duracion", duracion) }
+
     companion object {
         fun de(linea: String): Escucha? = runCatching {
             val o = JSONObject(linea)
@@ -78,6 +88,22 @@ class Historial(context: Context) {
     /** Cuántas canciones hay apuntadas. */
     fun cuantas(): Int = synchronized(LOCK) {
         runCatching { archivo.useLines { l -> l.count { it.isNotBlank() } } }.getOrDefault(0)
+    }
+
+    /** Sustituye todo el historial (al restaurar un respaldo), en orden de inicio. */
+    fun reemplazar(escuchas: List<Escucha>) {
+        synchronized(LOCK) {
+            runCatching {
+                val tmp = File(archivo.parentFile, "$ARCHIVO.tmp")
+                tmp.bufferedWriter().use { w ->
+                    escuchas.sortedBy { it.inicio }.forEach { w.write(it.json().toString()); w.write("\n") }
+                }
+                if (!tmp.renameTo(archivo)) {
+                    archivo.writeText(tmp.readText())
+                    tmp.delete()
+                }
+            }
+        }
     }
 
     fun borrarTodo() {

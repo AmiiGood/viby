@@ -52,15 +52,61 @@ class VozJinx(context: Context) {
     // ------------------------------------------------------------------ guion
 
     /** La frase para el paso de [anterior] a [siguiente]. */
-    suspend fun frase(anterior: PistaJinx?, siguiente: PistaJinx): String {
+    suspend fun frase(anterior: PistaJinx?, siguiente: PistaJinx, radio: Boolean = false): String {
         val texto = if (ClavesIA.hayClaude) {
-            runCatching { fraseDeClaude(anterior, siguiente) }
+            runCatching { fraseDeClaude(anterior, siguiente, radio) }
                 .onFailure { Jinx.avisar(it.message) }
                 .getOrNull()
         } else null
-        val final = texto?.takeIf { it.isNotBlank() } ?: fraseEnlatada(anterior, siguiente)
+        val final = texto?.takeIf { it.isNotBlank() }
+            ?: (if (radio && Random.nextInt(3) == 0) fraseEnlatadaRadio(siguiente) else null)
+            ?: fraseEnlatada(anterior, siguiente)
         recordar(final)
         return final
+    }
+
+    /** La bienvenida de Radio Jinx, encima de la primera canción. */
+    suspend fun introRadio(primera: PistaJinx): String {
+        val texto = if (ClavesIA.hayClaude) {
+            runCatching { pedirAClaude(usuarioIntroRadio(primera)) }
+                .onFailure { Jinx.avisar(it.message) }
+                .getOrNull()
+        } else null
+        val final = texto?.takeIf { it.isNotBlank() } ?: introEnlatada(primera)
+        recordar(final)
+        return final
+    }
+
+    private fun usuarioIntroRadio(primera: PistaJinx): String = buildString {
+        append("Arranca Radio Jinx, la estación que tú conduces con la música del propio oyente: ")
+        append("tú eliges qué suena según lo que más escucha, la hora y lo que se salta. ")
+        append("Da la bienvenida al aire como locutora que abre su programa, con energía, y presenta la primera canción.\n")
+        append("Primera canción: «${primera.titulo}» de ${primera.artista}.\n")
+        append("Hora del oyente: ${horaAhora()}.\n")
+        agregarRecientes()
+    }
+
+    private fun introEnlatada(primera: PistaJinx): String {
+        val s = "«${primera.titulo}» de ${primera.artista}"
+        val saludo = when (LocalTime.now().hour) {
+            in 5..11 -> "Buenos días"
+            in 12..18 -> "Buenas tardes"
+            else -> "Buenas noches"
+        }
+        return listOf(
+            "$saludo y bienvenidos a Radio Jinx, la única estación que sabe lo que te gusta. Arrancamos con $s.",
+            "¡Estás escuchando Radio Jinx! Yo elijo, tú disfrutas, y nadie se queja. Para empezar: $s.",
+            "Radio Jinx, al aire. Tu música, mis reglas. Abrimos con $s.",
+        ).random()
+    }
+
+    private fun fraseEnlatadaRadio(siguiente: PistaJinx): String {
+        val s = "«${siguiente.titulo}» de ${siguiente.artista}"
+        return listOf(
+            "Sigues en Radio Jinx, donde la música es tuya y el micrófono es mío. Ahora: $s.",
+            "Radio Jinx no descansa. Ahí te va $s.",
+            "Esto es Radio Jinx y esto que viene es $s. De nada.",
+        ).random()
     }
 
     /** Jinx a petición: el oyente la llamó mientras suena [actual]. */
@@ -197,8 +243,12 @@ class VozJinx(context: Context) {
             .trim('"', '«', '»', ' ')
             .take(limite)
 
-    private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx): String {
+    private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx, radio: Boolean): String {
         val usuario = buildString {
+            if (radio) {
+                append("Estás al aire en Radio Jinx, la estación que armas con la música del oyente. ")
+                append("De vez en cuando (no siempre) di el nombre de la estación, como locutora de radio.\n")
+            }
             anterior?.let { append("Acaba de sonar: «${it.titulo}» de ${it.artista}.\n") }
             append("Lo que sigue: «${siguiente.titulo}» de ${siguiente.artista}.\n")
             append("Hora del oyente: ${horaAhora()}.\n")
