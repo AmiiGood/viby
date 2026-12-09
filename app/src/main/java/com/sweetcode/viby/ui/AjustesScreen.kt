@@ -79,6 +79,7 @@ fun AjustesScreen(
     val claveClaude by vm.claveClaude.collectAsStateWithLifecycle()
     val claveEleven by vm.claveEleven.collectAsStateWithLifecycle()
     val vozEleven by vm.vozEleven.collectAsStateWithLifecycle()
+    val modeloVoz by vm.modeloVoz.collectAsStateWithLifecycle()
     val ahorro by vm.ahorroJinx.collectAsStateWithLifecycle()
     val fonoteca by vm.fonoteca.collectAsStateWithLifecycle()
     val grabando by vm.grabando.collectAsStateWithLifecycle()
@@ -223,6 +224,17 @@ fun AjustesScreen(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(if (probando) "Jinx está hablando…" else "Probar la voz de Jinx")
+            }
+            modeloVoz?.let { m ->
+                Text(
+                    when (m) {
+                        "eleven_v4" -> "Modelo de voz: Eleven v4, el más nuevo. Tu cuenta lo acepta."
+                        "eleven_v3" -> "Modelo de voz: Eleven v3. Tu cuenta no aceptó v4."
+                        else -> "Modelo de voz: $m. Tu cuenta no aceptó v4 ni v3, así que Jinx actúa menos."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             aviso?.let { Aviso(it) }
 

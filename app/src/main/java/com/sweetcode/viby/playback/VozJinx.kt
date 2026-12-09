@@ -15,6 +15,9 @@ import com.sweetcode.viby.ia.ClaudeIA
 import com.sweetcode.viby.ia.ClavesIA
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -30,6 +33,13 @@ import kotlin.random.Random
 
 /** Una canción, tal como la conoce el servicio de audio: título y artista. */
 data class PistaJinx(val titulo: String, val artista: String)
+
+/** El modelo de ElevenLabs con el que habló Jinx la última vez (null: aún no habla con ElevenLabs). */
+object ModeloVoz {
+    private val _usado = MutableStateFlow<String?>(null)
+    val usado: StateFlow<String?> = _usado.asStateFlow()
+    internal fun anotar(modelo: String) { _usado.value = modelo }
+}
 
 /**
  * Lo que dice Jinx y con qué voz.
@@ -490,6 +500,7 @@ class VozJinx(context: Context) {
             val guion = if (modelo in ACTUAN) texto else EtiquetasVoz.quitar(texto)
             try {
                 archivo = elevenCon(guion, modelo, idioma)
+                ModeloVoz.anotar(modelo)
             } catch (e: ErrorEleven) {
                 if (!e.porModelo || modeloActual >= MODELOS.lastIndex) throw e
                 modeloActual++
@@ -616,7 +627,11 @@ class VozJinx(context: Context) {
     }
 
     /** Vuelve a intentar con ElevenLabs aunque haya fallado hace poco (botón Probar). */
-    fun reintentarEleven() { pausa = null }
+    /** Quita la pausa tras un fallo y vuelve a probar desde el mejor modelo (p. ej. si mejoraste tu plan). */
+    fun reintentarEleven() {
+        pausa = null
+        modeloActual = 0
+    }
 
     fun liberar() {
         runCatching { tts?.shutdown() }

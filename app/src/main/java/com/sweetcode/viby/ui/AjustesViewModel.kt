@@ -88,6 +88,9 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
     private val _probando = MutableStateFlow(false)
     val probandoVoz: StateFlow<Boolean> = _probando.asStateFlow()
 
+    /** Con qué modelo de ElevenLabs habló Jinx la última vez. */
+    val modeloVoz: StateFlow<String?> = com.sweetcode.viby.playback.ModeloVoz.usado
+
     /** Jinx dice una frase de prueba con la voz configurada. */
     fun probarVoz() {
         if (pruebaJob?.isActive == true) return

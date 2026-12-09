@@ -3,6 +3,13 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.8.1
+
+- En Ajustes, debajo de **Probar la voz de Jinx**, ahora dice con qué modelo de ElevenLabs
+  habló (v4, v3 u otro), para saber si tu cuenta acepta el más nuevo.
+- Al probar la voz, Jinx vuelve a intentar con v4 aunque antes no lo aceptara, por si
+  mejoraste tu plan.
+
 ## 2.8
 
 ### Jinx ya es un personaje
