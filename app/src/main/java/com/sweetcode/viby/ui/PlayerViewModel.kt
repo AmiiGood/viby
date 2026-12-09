@@ -21,6 +21,7 @@ import com.sweetcode.viby.data.MusicRepository
 import com.sweetcode.viby.model.Song
 import com.sweetcode.viby.model.Station
 import com.sweetcode.viby.playback.PlaybackService
+import com.sweetcode.viby.playback.toMediaItem
 import com.sweetcode.viby.radio.CaimanAlAire
 import com.sweetcode.viby.radio.CaimanApi
 import com.sweetcode.viby.radio.EstacionCaiman
@@ -540,6 +541,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         for (i in 0 until c.mediaItemCount) {
             songById[c.getMediaItemAt(i).mediaId]?.let { list.add(it) }
         }
+        // La cola la cambió alguien más (Android Auto, por ejemplo): trae canciones
+        // que no están en el orden base, así que ese orden ya no vale. Si no se
+        // olvida, quitar el aleatorio devolvería la lista vieja.
+        if (baseOrder.isNotEmpty() && list.isNotEmpty()) {
+            val base = baseOrder.mapTo(HashSet()) { it.id }
+            if (list.any { it.id !in base }) baseOrder = list
+        }
         _queue.value = list
         syncFromPlayer()
     }
@@ -620,20 +628,6 @@ data class PlayerUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
 )
 
-private fun Song.toMediaItem(): MediaItem =
-    MediaItem.Builder()
-        .setUri(uri)
-        .setMediaId(id)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
-                .setArtworkUri(uri) // el loader extrae la carátula embebida de este archivo
-                .build()
-        )
-        .build()
-
 /**
  * Un stream no tiene duracion ni caratula embebida: se representa como [Song] con
  * durationMs = 0, que es justo la senal que la UI ya usa para no dibujar progreso.
@@ -660,20 +654,6 @@ private fun EstacionCaiman.comoEmisora(r: RadioCaiman): Station = Station(
     locutor = locutor,
     sitio = r.sitio,
 )
-
-private fun EstacionCaiman.toMediaItem(r: RadioCaiman): MediaItem =
-    MediaItem.Builder()
-        .setUri(r.stream)
-        .setMediaId(CaimanApi.mediaId(slug, r.id))
-        .apply { if (r.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(nombre)
-                .setArtist("${r.nombre} · Caimán FM")
-                .setArtworkUri(portada?.let(Uri::parse))
-                .build()
-        )
-        .build()
 
 /** Los preview no están en la biblioteca; el prefijo los distingue por su mediaId. */
 private const val PREFIJO_PREVIEW = "preview:"

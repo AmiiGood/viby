@@ -109,6 +109,7 @@ la señal? Entra una estación suplente sola.
 | 🎚️ **Ecualizador** | Integrado, con el audio del sistema. |
 | 🧑‍🎤 **Artistas con foto** | Junta colaboraciones y nombres escritos distinto (Panda y PXNDX, por ejemplo). |
 | 🌙 **Temporizador** | Para dormirte con música: a una hora o al terminar la canción. |
+| 🚗 **Android Auto** | Tu biblioteca, tus playlists y Caimán FM en la pantalla del coche, con búsqueda por voz y el rayo para que Jinx hable. |
 | 📱 **Widget y pantalla bloqueada** | Con portada y controles, tomando el color de lo que suena. |
 | 🔄 **Se actualiza solo** | Te avisa cuando sale una versión nueva. |
 | 📊 **Tu semana con Jinx** | Tu resumen de la semana, el mes o desde siempre: top 5, artistas, horas y rachas. Jinx lo comenta y lo compartes como tarjeta neón. |
@@ -130,6 +131,12 @@ la señal? Entra una estación suplente sola.
 4. *(Opcional)* En **Ajustes**, pon tus claves de Claude y ElevenLabs para que Jinx piense y hable con voz propia.
 
 Jinx se distribuye por fuera de Play Store. Cuando hay versión nueva, la app te avisa.
+
+**Para verla en el coche:** Android Auto solo muestra apps de Play Store hasta que lo
+autorizas una vez. En el teléfono abre Ajustes de Android Auto, toca **Versión** varias
+veces hasta activar el modo desarrollador, y en el menú ⋮ → **Configuración para
+desarrolladores** activa **Fuentes desconocidas**. Listo: Jinx aparece con las demás
+apps de música.
 
 <p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
 

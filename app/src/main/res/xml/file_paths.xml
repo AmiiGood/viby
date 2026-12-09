@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="thumbs" path="thumbs/" />
+    <!-- Para Android Auto: logos de las estaciones y portadas de las playlists. -->
+    <files-path name="radio_art" path="radio_art/" />
+    <files-path name="playlists" path="playlists/" />
     <!-- La APK descargada, que hay que poder entregar al instalador. -->
     <cache-path name="updates" path="updates/" />
     <!-- La tarjeta de «Tu semana con Jinx» para compartir. -->

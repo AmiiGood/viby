@@ -3,6 +3,19 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.3
+
+### Jinx en Android Auto
+- Jinx aparece en la pantalla del coche como app de música.
+- **Para ti:** lo que más escuchas, tus favoritos y tus mezclas.
+- **Playlists**, **Biblioteca** (artistas, álbumes, canciones o todo en aleatorio) y
+  **Caimán FM**.
+- Búsqueda con el teclado del coche y por voz: "Ok Google, pon Bad Bunny en Jinx".
+- El botón del rayo hace que Jinx hable de lo que suena; también sale en la notificación.
+- Al subir al coche puedes seguir donde te quedaste.
+- Como Jinx no está en Play Store, hay que activar una vez **Fuentes desconocidas** en
+  la configuración para desarrolladores de Android Auto (los pasos están en el README).
+
 ## 2.2
 
 ### Tu semana con Jinx

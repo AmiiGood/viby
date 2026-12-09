@@ -14,13 +14,29 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import android.os.Bundle
+import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaConstants
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import com.sweetcode.viby.R
+import com.sweetcode.viby.data.Jinx
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import com.sweetcode.viby.MainActivity
 import com.sweetcode.viby.data.coverThumbFile
 import com.sweetcode.viby.radio.NowPlayingArtwork
 import com.sweetcode.viby.widget.updateVibyWidget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,12 +49,16 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Servicio de reproducción en segundo plano (Media3).
- * Da control desde la notificación y la pantalla bloqueada de forma automática.
+ * Da control desde la notificación y la pantalla bloqueada de forma automática, y
+ * le enseña la biblioteca a Android Auto (por eso es un MediaLibraryService).
  */
 @UnstableApi
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
-    private var mediaSession: MediaSession? = null
+    private var mediaSession: MediaLibrarySession? = null
+    private val bibliotecaAuto by lazy { BibliotecaAuto(applicationContext) }
+    /** Resultados de la última búsqueda de cada coche/navegador, por consulta. */
+    private val busquedas = mutableMapOf<String, List<MediaItem>>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     // Reintentos de reconexion del stream en curso; se ponen a cero al volver a sonar.
@@ -93,10 +113,13 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
             PendingIntent.FLAG_IMMUTABLE,
         )
-        mediaSession = MediaSession.Builder(this, sessionPlayer)
+        mediaSession = MediaLibrarySession.Builder(this, sessionPlayer, LibreriaCallback())
             .setSessionActivity(openApp)
             .setBitmapLoader(EmbeddedArtBitmapLoader(applicationContext))
+            // El rayo: que Jinx hable ya, desde el coche o la notificación.
+            .setMediaButtonPreferences(listOf(botonJinx))
             .build()
+        scope.launch { runCatching { bibliotecaAuto.prepararLogos() } }
 
         vigilarTemporizador(player)
 
@@ -327,8 +350,185 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         mediaSession
+
+    private val comandoJinx = SessionCommand(COMANDO_JINX, Bundle.EMPTY)
+
+    private val botonJinx: CommandButton =
+        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setCustomIconResId(R.drawable.ic_jinx_rayo)
+            .setDisplayName("Que hable Jinx")
+            .setSessionCommand(comandoJinx)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
+
+    /**
+     * Lo que ve y pide Android Auto: el menú de la biblioteca, la búsqueda, la voz
+     * y reanudar al subir al coche. La app, que manda sus canciones ya con su URI,
+     * pasa de largo por aquí sin cambios.
+     */
+    private inner class LibreriaCallback : MediaLibrarySession.Callback {
+
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                        .add(comandoJinx)
+                        .build()
+                )
+                .build()
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != COMANDO_JINX) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            Jinx.pedirHablar()
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val extras = Bundle().apply {
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+                putBoolean(EXTRA_BUSQUEDA, true)
+            }
+            val respuesta = LibraryParams.Builder().setExtras(extras).build()
+            return Futures.immediateFuture(LibraryResult.ofItem(bibliotecaAuto.raiz(), respuesta))
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = futuro {
+            val todos = bibliotecaAuto.hijos(parentId, browser.packageName)
+                ?: return@futuro LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            LibraryResult.ofItemList(pagina(todos, page, pageSize), params)
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = futuro {
+            bibliotecaAuto.item(mediaId, browser.packageName)
+                ?.let { LibraryResult.ofItem(it, null) }
+                ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = futuro {
+            val resultados = bibliotecaAuto.buscar(query, browser.packageName)
+            busquedas[browser.packageName + "\n" + query] = resultados
+            session.notifySearchResultChanged(browser, query, resultados.size, params)
+            LibraryResult.ofVoid()
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = futuro {
+            val resultados = busquedas[browser.packageName + "\n" + query]
+                ?: bibliotecaAuto.buscar(query, browser.packageName)
+            LibraryResult.ofItemList(pagina(resultados, page, pageSize), params)
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // La app ya manda cada canción con su URI: tal cual.
+            if (mediaItems.all { it.localConfiguration != null }) {
+                return Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs)
+                )
+            }
+            return futuro {
+                val aleatorio = bibliotecaAuto.aleatorioGuardado()
+                if (mediaItems.size == 1) {
+                    val cola = bibliotecaAuto.paraSonar(mediaItems[0], aleatorio)
+                        ?.takeIf { it.items.isNotEmpty() }
+                        ?: throw UnsupportedOperationException("Nada que sonar")
+                    MediaSession.MediaItemsWithStartPosition(cola.items, cola.inicio, C.TIME_UNSET)
+                } else {
+                    val items = mediaItems.flatMap { bibliotecaAuto.paraAnadir(it) }
+                    if (items.isEmpty()) throw UnsupportedOperationException("Nada que sonar")
+                    MediaSession.MediaItemsWithStartPosition(
+                        items, startIndex.coerceIn(0, items.lastIndex), startPositionMs,
+                    )
+                }
+            }
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            if (mediaItems.all { it.localConfiguration != null }) return Futures.immediateFuture(mediaItems)
+            return futuro { mediaItems.flatMap { bibliotecaAuto.paraAnadir(it) }.toMutableList() }
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = futuro {
+            val (cola, posicion) = bibliotecaAuto.ultimaCola()
+                ?: throw UnsupportedOperationException("No hay nada que reanudar")
+            MediaSession.MediaItemsWithStartPosition(cola.items, cola.inicio, posicion)
+        }
+    }
+
+    /** Corre [bloque] en el scope del servicio y lo entrega como ListenableFuture. */
+    private fun <T> futuro(bloque: suspend () -> T): ListenableFuture<T> {
+        val f = SettableFuture.create<T>()
+        scope.launch {
+            try {
+                f.set(bloque())
+            } catch (e: CancellationException) {
+                f.cancel(false)
+                throw e
+            } catch (e: Throwable) {
+                f.setException(e)
+            }
+        }
+        return f
+    }
+
+    private fun pagina(todos: List<MediaItem>, page: Int, pageSize: Int): List<MediaItem> {
+        if (pageSize <= 0 || pageSize == Int.MAX_VALUE) return todos
+        val desde = page.toLong() * pageSize
+        if (desde >= todos.size) return emptyList()
+        return todos.subList(desde.toInt(), minOf(todos.size, desde.toInt() + pageSize))
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val player = mediaSession?.player
@@ -368,6 +568,12 @@ class PlaybackService : MediaSessionService() {
         /** Cuantas veces se reintenta reconectar un stream antes de rendirse. */
         private const val MAX_STREAM_RETRIES = 5
         private const val RETRY_BASE_DELAY_MS = 1500L
+
+        /** Botón del rayo: Jinx habla de lo que suena. */
+        private const val COMANDO_JINX = "com.sweetcode.viby.JINX_HABLA"
+
+        /** Le dice a Android Auto que tenemos búsqueda. */
+        private const val EXTRA_BUSQUEDA = "android.media.browse.SEARCH_SUPPORTED"
 
         /** Sesión de audio del reproductor (0 = aún no disponible). */
         var audioSessionId: Int = 0

@@ -57,6 +57,12 @@ class NowPlayingArtwork(context: Context) {
         return withContext(Dispatchers.IO) { runCatching { download(url) }.getOrNull() }
     }
 
+    /** El logo ya guardado en disco, sin salir a la red (null si aún no se bajó). */
+    fun logoGuardado(url: String): File? {
+        if (url.isBlank()) return null
+        return File(dir, hash(url) + ".jpg").takeIf { it.exists() && it.length() > 0 }
+    }
+
     private fun download(url: String): File? {
         val file = File(dir, hash(url) + ".jpg")
         if (file.exists() && file.length() > 0) return file
