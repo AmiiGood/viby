@@ -103,6 +103,19 @@ object FonotecaJinx {
         alcance.launch { espejar() }
     }
 
+    /** Borra toda la voz guardada, en el teléfono y en la carpeta de música (al cambiar de voz). */
+    suspend fun borrarTodo() = candado.withLock {
+        withContext(Dispatchers.IO) {
+            val lista = cargar()
+            lista.clear()
+            dir.listFiles()?.forEach { it.delete() }
+            guardarIndice(lista)
+            runCatching { carpetaVoz(crear = false)?.delete() }
+            // Que no intente traer de vuelta lo que se acaba de borrar.
+            intentoRecuperar = System.currentTimeMillis()
+        }
+    }
+
     // ------------------------------------------------------------ disco
 
     private suspend fun cargar(): MutableList<AudioGuardado> {

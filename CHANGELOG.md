@@ -11,6 +11,8 @@ Todo lo que cambia en cada versión. El APK de cada una está en
 - Se acabaron las frases de locutor ("a continuación", "no se vayan", "el siguiente tema").
 - Usa las risas, suspiros y susurros con menos frecuencia y en mejores momentos.
 - Las frases de reserva (cuando no hay Claude) y las frases sueltas también cambiaron.
+- **Borrar voz guardada** (en Ajustes): si cambias la voz de ElevenLabs, borra los audios
+  de la voz anterior para que no se mezclen.
 
 ## 2.6
 

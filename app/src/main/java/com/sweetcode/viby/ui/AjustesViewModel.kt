@@ -146,6 +146,15 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Borra la voz guardada (p. ej. al cambiar la voz de ElevenLabs). */
+    fun borrarFonoteca() {
+        if (_grabando.value != null) return
+        viewModelScope.launch {
+            com.sweetcode.viby.data.FonotecaJinx.borrarTodo()
+            _resultadoGrabar.value = "Voz guardada borrada."
+        }
+    }
+
     // ------------------------------------------------------------ claves de IA
 
     val claveClaude: StateFlow<String> = ClavesIA.anthropic

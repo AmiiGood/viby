@@ -19,7 +19,9 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -282,6 +284,31 @@ fun AjustesScreen(
             )
             resultadoGrabar?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            var confirmarBorrar by remember { mutableStateOf(false) }
+            if (fonoteca.first > 0) {
+                TextButton(onClick = { confirmarBorrar = true }, enabled = grabando == null) {
+                    Text("Borrar voz guardada")
+                }
+            }
+            if (confirmarBorrar) {
+                AlertDialog(
+                    onDismissRequest = { confirmarBorrar = false },
+                    title = { Text("¿Borrar la voz guardada?") },
+                    text = {
+                        Text(
+                            "Se borran los ${fonoteca.first} audios guardados, también de la carpeta " +
+                                "«Jinx/voz». Úsalo si cambiaste la voz de ElevenLabs, para que no se " +
+                                "mezcle con la anterior."
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { confirmarBorrar = false; vm.borrarFonoteca() }) { Text("Borrar") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmarBorrar = false }) { Text("Cancelar") }
+                    },
+                )
             }
 
             // ---------------------------------------------------------- Claves
