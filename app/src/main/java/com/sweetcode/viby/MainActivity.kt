@@ -61,6 +61,8 @@ import com.sweetcode.viby.ui.PlaylistScreen
 import com.sweetcode.viby.ui.PlaylistViewModel
 import com.sweetcode.viby.ui.PlaylistIAScreen
 import com.sweetcode.viby.ui.ResumenScreen
+import com.sweetcode.viby.ui.WrappedScreen
+import com.sweetcode.viby.ui.WrappedViewModel
 import com.sweetcode.viby.ui.ResumenViewModel
 import com.sweetcode.viby.ui.PlaylistIAViewModel
 import com.sweetcode.viby.ui.QueueScreen
@@ -227,6 +229,8 @@ private fun VibyApp() {
                         onOpenFavorites = { nav.navigate("favorites") },
                         onOpenAjustes = { nav.navigate("ajustes") },
                         onOpenResumen = { nav.navigate("resumen") },
+                        wrappedAnio = com.sweetcode.viby.data.Wrapped.temporada(),
+                        onOpenWrapped = { nav.navigate("wrapped") },
                         listasVm = listasVm,
                         onOpenPlaylistIA = {
                             playlistIAVm.reiniciar()
@@ -280,6 +284,24 @@ private fun VibyApp() {
                             val porId = biblioteca.associateBy { it.id }
                             val lista = ids.mapNotNull { porId[it] }
                             if (lista.isNotEmpty()) vm.play(lista, 0)
+                        },
+                        onOpenWrapped = { nav.navigate("wrapped") },
+                    )
+                }
+                composable("wrapped") {
+                    // Un ViewModel nuevo cada vez que se entra: lee el historial al crearse.
+                    val wrappedVm: WrappedViewModel = viewModel()
+                    WrappedScreen(
+                        vm = wrappedVm,
+                        onBack = { nav.popBackStack() },
+                        onReproducir = { ids ->
+                            val porId = biblioteca.associateBy { it.id }
+                            val lista = ids.mapNotNull { porId[it] }
+                            if (lista.isNotEmpty()) vm.play(lista, 0)
+                        },
+                        onGuardarPlaylist = { nombre, ids ->
+                            val enBiblioteca = biblioteca.mapTo(HashSet()) { it.id }
+                            listasVm.crear(nombre, ids.filter { it in enBiblioteca })
                         },
                     )
                 }

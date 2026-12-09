@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudOff
@@ -135,6 +136,9 @@ fun HomeScreen(
     onOpenDownload: () -> Unit,
     onOpenMezclas: () -> Unit,
     onOpenResumen: () -> Unit = {},
+    /** Año del Wrapped si es temporada (diciembre y enero); null el resto del año. */
+    wrappedAnio: Int? = null,
+    onOpenWrapped: () -> Unit = {},
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
@@ -202,6 +206,15 @@ fun HomeScreen(
                                     Icons.Rounded.CloudOff,
                                     contentDescription = "Modo offline",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (wrappedAnio != null) {
+                            IconButton(onClick = onOpenWrapped) {
+                                Icon(
+                                    Icons.Rounded.Celebration,
+                                    contentDescription = "Tu $wrappedAnio con Jinx",
+                                    tint = androidx.compose.ui.graphics.Color(0xFFFF2D95),
                                 )
                             }
                         }

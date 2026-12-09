@@ -1,14 +1,11 @@
 # Jinx — Ideas para próximas versiones
 
-Elegidas para después de la 2.3, sin orden fijo. (Letras sincronizadas y Jinx a
-petición salieron en la 2.1; Tu semana con Jinx en la 2.2; Android Auto en la 2.3.)
+Ya salieron todas las de la lista anterior: letras sincronizadas y Jinx a petición
+(2.1), Tu semana con Jinx (2.2), Android Auto (2.3) y Jinx Wrapped (2.4).
 
-## Jinx Wrapped
-Resumen del año: artistas, canciones y horas escuchadas, con Jinx comentándolo.
-- El historial ya se guarda desde la 2.1 (`filesDir/historial.jsonl`, una línea JSON por
-  canción escuchada ≥30 s: id, titulo, artista, album, inicio, ms, duracion).
-- El resumen lo puede narrar Jinx (Claude + voz) y mostrarse como tarjetas compartibles.
-- Empezar a registrar cuanto antes: el primer Wrapped útil sería el de 2027.
-- Ya existe la base desde la 2.2: `Resumen.calcular` (data/Resumen.kt) y la tarjeta
-  compartible (ui/TarjetaResumen.kt). El Wrapped sería un periodo "año" con más
-  pantallas tipo historia.
+Sin ideas elegidas por ahora. Notas para quien siga:
+- El Wrapped sale de `data/Wrapped.kt` (cálculo, con pruebas en `WrappedTest`) y
+  `ui/WrappedScreen.kt` (historias). La tarjeta comparte piezas con la de
+  «Tu semana con Jinx» (`TarjetaResumen`).
+- Android Auto vive en el propio `PlaybackService` (MediaLibraryService); el menú
+  está en `playback/BibliotecaAuto.kt` y los ids en `playback/IdsAuto.kt`.

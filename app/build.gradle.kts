@@ -27,8 +27,8 @@ android {
         applicationId = "com.sweetcode.viby"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "2.3"
+        versionCode = 19
+        versionName = "2.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

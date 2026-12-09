@@ -30,20 +30,20 @@ import kotlin.random.Random
  */
 object TarjetaResumen {
 
-    private const val W = 1080
-    private const val H = 1920
-    private const val MAG = 0xFFFF2D95.toInt()
-    private const val MORADO = 0xFFB44CFF.toInt()
-    private const val CIAN = 0xFF00E5FF.toInt()
-    private const val AMARILLO = 0xFFFFE600.toInt()
-    private const val FONDO = 0xFF07030A.toInt()
-    private const val BLANCO = 0xFFFFFFFF.toInt()
-    private const val LADO_STICKER = 250f
+    internal const val W = 1080
+    internal const val H = 1920
+    internal const val MAG = 0xFFFF2D95.toInt()
+    internal const val MORADO = 0xFFB44CFF.toInt()
+    internal const val CIAN = 0xFF00E5FF.toInt()
+    internal const val AMARILLO = 0xFFFFE600.toInt()
+    internal const val FONDO = 0xFF07030A.toInt()
+    internal const val BLANCO = 0xFFFFFFFF.toInt()
+    internal const val LADO_STICKER = 250f
 
-    private val negraItalica = Typeface.create(Typeface.create("sans-serif-black", Typeface.NORMAL), Typeface.ITALIC)
-    private val negra = Typeface.create("sans-serif-black", Typeface.NORMAL)
-    private val media = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    private val mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    internal val negraItalica = Typeface.create(Typeface.create("sans-serif-black", Typeface.NORMAL), Typeface.ITALIC)
+    internal val negra = Typeface.create("sans-serif-black", Typeface.NORMAL)
+    internal val media = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    internal val mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
     fun dibujar(context: Context, r: ResumenEscucha, comentario: String?): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
@@ -128,7 +128,7 @@ object TarjetaResumen {
 
     // ------------------------------------------------------------------ piezas
 
-    private fun fondo(c: Canvas) {
+    internal fun fondo(c: Canvas) {
         c.drawColor(FONDO)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.shader = RadialGradient(120f, 160f, 1100f, intArrayOf(0x66FF2D95, 0x00FF2D95), null, Shader.TileMode.CLAMP)
@@ -155,7 +155,7 @@ object TarjetaResumen {
         }
     }
 
-    private fun rayo(c: Canvas, cx: Float, cy: Float, h: Float) {
+    internal fun rayo(c: Canvas, cx: Float, cy: Float, h: Float) {
         val s = h / 100f
         val pts = listOf(12 to -50, -30 to 6, -4 to 6, -14 to 50, 30 to -8, 4 to -8, 14 to -50)
         val path = Path()
@@ -169,7 +169,7 @@ object TarjetaResumen {
         c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AMARILLO })
     }
 
-    private fun caratula(context: Context, id: String): Bitmap? = runCatching {
+    internal fun caratula(context: Context, id: String): Bitmap? = runCatching {
         val mmr = MediaMetadataRetriever()
         try {
             mmr.setDataSource(context, Uri.parse(id))
@@ -179,12 +179,12 @@ object TarjetaResumen {
         }
     }.getOrNull()
 
-    private fun stickerCaratula(c: Canvas, arte: Bitmap) {
-        val lado = LADO_STICKER
-        val cx = W - 80f - lado / 2
-        val cy = 520f
+    internal fun stickerCaratula(
+        c: Canvas, arte: Bitmap,
+        lado: Float = LADO_STICKER, cx: Float = W - 80f - lado / 2, cy: Float = 520f, giro: Float = 6f,
+    ) {
         c.save()
-        c.rotate(6f, cx, cy)
+        c.rotate(giro, cx, cy)
         val rect = RectF(cx - lado / 2, cy - lado / 2, cx + lado / 2, cy + lado / 2)
         c.drawRoundRect(RectF(rect).apply { inset(-10f, -10f) }, 34f, 34f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, MAG, CIAN, Shader.TileMode.CLAMP)
@@ -201,7 +201,7 @@ object TarjetaResumen {
         c.restore()
     }
 
-    private fun burbuja(c: Canvas, texto: String, x: Float, y: Float, ancho: Float, limite: Float) {
+    internal fun burbuja(c: Canvas, texto: String, x: Float, y: Float, ancho: Float, limite: Float) {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = media; textSize = 36f; color = BLANCO }
         val dentro = (ancho - 72f).toInt()
         val altoLinea = tp.fontSpacing + 8f
@@ -226,7 +226,7 @@ object TarjetaResumen {
         c.restore()
     }
 
-    private fun texto(
+    internal fun texto(
         c: Canvas, s: String, x: Float, y: Float, tam: Float, tf: Typeface, color: Int,
         alpha: Int = 255, espaciado: Float = 0f,
     ) {
@@ -236,7 +236,7 @@ object TarjetaResumen {
         c.drawText(s, x, y, p)
     }
 
-    private fun cortar(s: String, tam: Float, tf: Typeface, ancho: Float): String {
+    internal fun cortar(s: String, tam: Float, tf: Typeface, ancho: Float): String {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = tam }
         return TextUtils.ellipsize(s, p, ancho, TextUtils.TruncateAt.END).toString()
     }

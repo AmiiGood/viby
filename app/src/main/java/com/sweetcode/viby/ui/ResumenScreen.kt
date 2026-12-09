@@ -3,6 +3,7 @@ package com.sweetcode.viby.ui
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,8 @@ fun ResumenScreen(
     onBack: () -> Unit,
     /** Reproduce estas canciones (ids de la biblioteca) en este orden. */
     onReproducir: (List<String>) -> Unit,
+    /** Abre Jinx Wrapped (tu año). */
+    onOpenWrapped: () -> Unit = {},
 ) {
     val periodo by vm.periodo.collectAsStateWithLifecycle()
     val resumen by vm.resumen.collectAsStateWithLifecycle()
@@ -134,6 +137,7 @@ fun ResumenScreen(
                         }
                     }
                 }
+                item { BannerWrapped(onOpenWrapped) }
                 when {
                     r == null -> item {
                         Box(Modifier.fillMaxWidth().padding(48.dp), Alignment.Center) { CircularProgressIndicator() }
@@ -182,6 +186,32 @@ fun ResumenScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** La puerta al Wrapped: tu año con Jinx, en historias. */
+@Composable
+private fun BannerWrapped(onClick: () -> Unit) {
+    val anio = com.sweetcode.viby.data.Wrapped.temporada() ?: java.time.LocalDate.now().year
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Neon)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("JINX WRAPPED", color = Color(0xFF07030A), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                Text(
+                    "Tu $anio con Jinx",
+                    color = Color(0xFF07030A), fontSize = 22.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic,
+                )
+                Text("Tu año en historias, con el veredicto de Jinx", color = Color(0xFF07030A).copy(alpha = 0.75f), fontSize = 13.sp)
+            }
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF07030A), modifier = Modifier.size(36.dp))
         }
     }
 }

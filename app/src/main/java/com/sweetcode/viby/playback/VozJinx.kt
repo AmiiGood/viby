@@ -120,6 +120,45 @@ class VozJinx(context: Context) {
         return opciones.random()
     }
 
+    /** El veredicto de Jinx sobre tu año (Claude o, sin clave, una frase propia). */
+    suspend fun veredictoWrapped(w: com.sweetcode.viby.data.WrappedAnual): String {
+        val texto = if (ClavesIA.hayClaude) {
+            runCatching { pedirAClaude(usuarioWrapped(w), limite = 480) }
+                .onFailure { Jinx.avisar(it.message) }
+                .getOrNull()
+        } else null
+        return texto?.takeIf { it.isNotBlank() } ?: veredictoEnlatado(w)
+    }
+
+    private fun usuarioWrapped(w: com.sweetcode.viby.data.WrappedAnual): String = buildString {
+        append("Esta vez no presentas una canción: cierras el Wrapped del oyente, el resumen de su ${w.anio} contigo. ")
+        append("Da tu veredicto del año como locutora que lo conoce y lo molesta con cariño: ")
+        append("hasta cuatro oraciones cortas (menos de 400 caracteres), con un remate que dé ganas de compartirlo. ")
+        append("Usa dos o tres datos jugosos, no los recites todos. No sabes su género: háblale sin marcarlo.\n")
+        w.desde?.let {
+            if (it.monthValue > 1) append("Empezaste a apuntar lo que escucha el ${it.dayOfMonth}/${it.monthValue}, así que el año contigo es corto.\n")
+        }
+        append("Minutos: ${w.minutos}. Canciones: ${w.escuchas} (${w.cancionesDistintas} distintas, ${w.artistasDistintos} artistas).\n")
+        w.topArtistas.firstOrNull()?.let { append("Artista del año: ${it.nombre} (${it.ms / 60_000} min).\n") }
+        if (w.topArtistas.size > 1) append("Le siguen: ${w.topArtistas.drop(1).take(4).joinToString { it.nombre }}.\n")
+        w.topCanciones.firstOrNull()?.let { append("Canción del año: «${it.titulo}» de ${it.artista}, ${it.veces} veces.\n") }
+        w.obsesion?.let { append("Obsesión: «${it.titulo}» sonó ${it.veces} veces en un solo día.\n") }
+        if (w.rachaMax >= 2) append("Racha más larga: ${w.rachaMax} días seguidos.\n")
+        append("Personalidad de oyente: ${w.personalidad.titulo} (${w.personalidad.descripcion}).\n")
+    }
+
+    private fun veredictoEnlatado(w: com.sweetcode.viby.data.WrappedAnual): String {
+        val artista = w.topArtistas.firstOrNull()?.nombre
+        val cancion = w.topCanciones.firstOrNull()
+        val opciones = buildList {
+            if (artista != null) add("${w.minutos} minutos juntos y ${artista} se llevó tu ${w.anio}. Yo nomás puse la voz… y el corazón. El otro año te espero igual de ruidoso.")
+            if (cancion != null && cancion.veces >= 5) add("«${cancion.titulo}» ${cancion.veces} veces este año. No te juzgo: yo también la tarareo ya. ${w.personalidad.titulo}, y a mucha honra.")
+            if (w.rachaMax >= 5) add("${w.rachaMax} días seguidos sin soltarme. Eso ya no es costumbre, es compromiso. Feliz ${w.anio}, que el próximo suene más fuerte.")
+            add("${w.personalidad.emoji} ${w.personalidad.titulo}: ${w.personalidad.descripcion.lowercase().removeSuffix(".")}. Y yo aquí, de testigo. ¡Qué año, eh!")
+        }
+        return opciones.random()
+    }
+
     private fun recordar(frase: String) {
         recientes.addLast(frase)
         while (recientes.size > 6) recientes.removeFirst()
@@ -152,11 +191,11 @@ class VozJinx(context: Context) {
         ).random()
     }
 
-    private suspend fun pedirAClaude(usuario: String): String =
+    private suspend fun pedirAClaude(usuario: String, limite: Int = 320): String =
         ClaudeIA.texto(SISTEMA, usuario)
             .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
             .trim('"', '«', '»', ' ')
-            .take(320)
+            .take(limite)
 
     private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx): String {
         val usuario = buildString {

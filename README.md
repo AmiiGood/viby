@@ -109,6 +109,7 @@ la señal? Entra una estación suplente sola.
 | 🎚️ **Ecualizador** | Integrado, con el audio del sistema. |
 | 🧑‍🎤 **Artistas con foto** | Junta colaboraciones y nombres escritos distinto (Panda y PXNDX, por ejemplo). |
 | 🌙 **Temporizador** | Para dormirte con música: a una hora o al terminar la canción. |
+| 🎆 **Jinx Wrapped** | Tu año en historias: tu artista y tu canción del año, tu personalidad de oyente y el veredicto de Jinx, con tarjeta para compartir. |
 | 🚗 **Android Auto** | Tu biblioteca, tus playlists y Caimán FM en la pantalla del coche, con búsqueda por voz y el rayo para que Jinx hable. |
 | 📱 **Widget y pantalla bloqueada** | Con portada y controles, tomando el color de lo que suena. |
 | 🔄 **Se actualiza solo** | Te avisa cuando sale una versión nueva. |

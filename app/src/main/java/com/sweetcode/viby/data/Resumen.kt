@@ -66,29 +66,8 @@ object Resumen {
         val desde = periodo.dias?.let { ahora - it * 24 * 60 * 60_000 } ?: Long.MIN_VALUE
         val lista = todas.filter { it.inicio in desde..ahora }
 
-        // Canciones: por id (es el archivo), la más repetida primero; en empate, la que más sonó.
-        val porCancion = lista.groupBy { it.id }.map { (id, es) ->
-            val e = es.last()
-            TopCancion(id, e.titulo, e.artista, es.size, es.sumOf { it.ms })
-        }
-        val topCanciones = porCancion.sortedWith(compareByDescending<TopCancion> { it.veces }.thenByDescending { it.ms })
-
-        // Artistas: las colaboraciones cuentan para cada uno, con los nombres unificados.
-        val conocidos = ArtistNames.conocidos(lista.map { it.artista })
-        val acumulado = HashMap<String, Triple<MutableList<String>, Int, Long>>()
-        for (e in lista) {
-            val nombres = ArtistNames.separar(e.artista, conocidos).ifEmpty { listOf(e.artista) }
-            for (n in nombres.filter { it.isNotBlank() }) {
-                val k = ArtistNames.clave(n).ifEmpty { n }
-                val (variantes, veces, ms) = acumulado[k] ?: Triple(mutableListOf(), 0, 0L)
-                variantes += n
-                acumulado[k] = Triple(variantes, veces + 1, ms + e.ms)
-            }
-        }
-        val topArtistas = acumulado.values.map { (variantes, veces, ms) ->
-            val nombre = variantes.groupingBy { it }.eachCount().maxByOrNull { it.value }!!.key
-            TopArtista(nombre, veces, ms)
-        }.sortedWith(compareByDescending<TopArtista> { it.ms }.thenByDescending { it.veces })
+        val porCancion = cancionesTop(lista)
+        val (topArtistas, artistasDistintos) = artistasTop(lista)
 
         val porHora = MutableList(24) { 0L }
         val porDia = MutableList(7) { 0L }
@@ -120,8 +99,8 @@ object Resumen {
             escuchas = lista.size,
             ms = lista.sumOf { it.ms },
             cancionesDistintas = porCancion.size,
-            artistasDistintos = acumulado.size,
-            topCanciones = topCanciones.take(5),
+            artistasDistintos = artistasDistintos,
+            topCanciones = porCancion.take(5),
             topArtistas = topArtistas.take(5),
             porHora = porHora,
             porDia = porDia,
@@ -129,5 +108,35 @@ object Resumen {
             racha = racha,
             obsesion = obsesion,
         )
+    }
+
+    /** Canciones por id (es el archivo): la más repetida primero; en empate, la que más sonó. */
+    internal fun cancionesTop(lista: List<Escucha>): List<TopCancion> =
+        lista.groupBy { it.id }.map { (id, es) ->
+            val e = es.last()
+            TopCancion(id, e.titulo, e.artista, es.size, es.sumOf { it.ms })
+        }.sortedWith(compareByDescending<TopCancion> { it.veces }.thenByDescending { it.ms })
+
+    /**
+     * Artistas por tiempo escuchado, y cuántos distintos hubo. Las colaboraciones
+     * cuentan para cada uno, con los nombres unificados.
+     */
+    internal fun artistasTop(lista: List<Escucha>): Pair<List<TopArtista>, Int> {
+        val conocidos = ArtistNames.conocidos(lista.map { it.artista })
+        val acumulado = HashMap<String, Triple<MutableList<String>, Int, Long>>()
+        for (e in lista) {
+            val nombres = ArtistNames.separar(e.artista, conocidos).ifEmpty { listOf(e.artista) }
+            for (n in nombres.filter { it.isNotBlank() }) {
+                val k = ArtistNames.clave(n).ifEmpty { n }
+                val (variantes, veces, ms) = acumulado[k] ?: Triple(mutableListOf(), 0, 0L)
+                variantes += n
+                acumulado[k] = Triple(variantes, veces + 1, ms + e.ms)
+            }
+        }
+        val top = acumulado.values.map { (variantes, veces, ms) ->
+            val nombre = variantes.groupingBy { it }.eachCount().maxByOrNull { it.value }!!.key
+            TopArtista(nombre, veces, ms)
+        }.sortedWith(compareByDescending<TopArtista> { it.ms }.thenByDescending { it.veces })
+        return top to acumulado.size
     }
 }

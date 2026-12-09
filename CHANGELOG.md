@@ -3,6 +3,19 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.4
+
+### Jinx Wrapped
+- Tu año con Jinx, contado en historias que avanzan solas: toca a la derecha para
+  seguir, a la izquierda para volver y mantén para pausar.
+- Tus minutos del año, la primera canción con la que arrancaste, tu artista y tu
+  canción del año, tu mes más musical, tu racha más larga y tu obsesión.
+- Tu **personalidad de oyente**: criatura de la madrugada, alma exploradora, en loop…
+- Tu canción del año suena de fondo (la puedes silenciar).
+- Jinx da su veredicto de tu año, y te lo dice en voz alta.
+- Comparte tu año como tarjeta neón, escucha tu top del año o guárdalo como playlist.
+- En diciembre y enero aparece en Inicio; el resto del año, desde Tu semana con Jinx.
+
 ## 2.3
 
 ### Jinx en Android Auto
