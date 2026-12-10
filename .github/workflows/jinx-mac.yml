@@ -1,0 +1,45 @@
+# Arma Jinx para Mac (.dmg, chip Apple) en una Mac de GitHub.
+# Las descargas quedan en la pestaña Actions, al final de cada ejecución.
+name: Jinx para Mac
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/workflows/jinx-mac.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Instalador
+        run: ./gradlew --no-daemon :desktop:packageDmg :desktop:createDistributable
+      - name: Comprobar que FFmpeg carga sin desempacar nada
+        run: |
+          APP="desktop/build/compose/binaries/main/app/Jinx.app"
+          rm -rf ~/.javacpp
+          "$APP/Contents/MacOS/Jinx" --probar-ffmpeg "$PWD/ffmpeg.txt"
+          cat ffmpeg.txt; echo
+          grep -q '^ok' ffmpeg.txt || { echo "FFmpeg no cargó"; exit 1; }
+          if [ -d ~/.javacpp/cache ]; then echo "Se desempacaron librerías en la carpeta del usuario"; exit 1; fi
+          if find "$APP" -type f \( -name ffmpeg -o -name ffprobe \) | grep -q .; then echo "Se colaron ffmpeg/ffprobe"; exit 1; fi
+          ls -la "$APP/Contents/app/resources/nativos"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Jinx-mac
+          path: desktop/build/compose/binaries/main/dmg/*.dmg
+          retention-days: 30

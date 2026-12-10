@@ -160,7 +160,8 @@ Windows puede avisar que la app "no es reconocida" porque no está firmada:
 
 ### 🍎 En tu Mac
 
-1. En la misma página, descarga **Jinx-mac**, descomprímelo y abre el `.dmg`.
+1. Abre la [última ejecución de "Jinx para Mac"](https://github.com/AmiiGood/jinx-music/actions/workflows/jinx-mac.yml),
+   descarga **Jinx-mac** hasta abajo, descomprímelo y abre el `.dmg`.
 2. Arrastra **Jinx** a **Aplicaciones**.
 3. La primera vez, macOS la bloquea porque no está firmada con una cuenta de Apple:
    ábrela, cierra el aviso y ve a **Ajustes del Sistema → Privacidad y seguridad**;
