@@ -123,7 +123,7 @@ la señal? Entra una estación suplente sola.
 ## 🔒 Lo tuyo es tuyo
 
 - **Tu música vive en tu teléfono**, en la carpeta que tú elijas.
-- **Tus claves** de Claude y ElevenLabs se guardan solo en el teléfono, nunca en este repo ni en otro servidor.
+- **Tus claves** de Claude y ElevenLabs se guardan solo en tu teléfono (o en tu PC), nunca en este repo ni en otro servidor.
 - **Tu historial** no sale del teléfono, y lo borras cuando quieras desde Ajustes.
 - **Cero anuncios, cero rastreo, cero cuentas.**
 
@@ -142,6 +142,21 @@ veces hasta activar el modo desarrollador, y en el menú ⋮ → **Configuració
 desarrolladores** activa **Fuentes desconocidas**. Listo: Jinx aparece con las demás
 apps de música.
 
+### 💻 En tu PC con Windows
+
+Jinx también vive en la compu, con tu misma música y la misma Jinx:
+
+1. Descarga **Jinx-Windows** de la [última ejecución de "Jinx para Windows"](https://github.com/AmiiGood/jinx-music/actions/workflows/jinx-windows.yml)
+   (abre la ejecución más reciente y baja el archivo de abajo).
+2. Instala con el `.msi` (o el `.exe`). Si prefieres no instalar nada, usa `Jinx-portatil.zip`:
+   descomprímelo y abre `Jinx.exe`.
+3. Elige tu carpeta de música. Si es la misma que sincronizas con el teléfono, Jinx se trae
+   su voz guardada y no gasta créditos repitiendo frases.
+4. *(Opcional)* En **Ajustes**, pon tus claves; se guardan solo en esa PC.
+
+Windows puede avisar que la app "no es reconocida" porque no está firmada:
+**Más información → Ejecutar de todas formas**.
+
 <p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
 
 <details>
@@ -158,6 +173,18 @@ Anthropic Java SDK (Claude) · ElevenLabs · iTunes Search · minSdk 26 · targe
 1. Abre el proyecto en Android Studio y deja que sincronice Gradle.
 2. Conecta un dispositivo (o usa un emulador) y dale a **Run**.
 3. En la app, elige la carpeta donde está tu música.
+
+### Compilar para Windows
+
+El escritorio usa Compose Multiplatform y comparte con el teléfono la lógica de `:core`
+(personalidad de Jinx, Radio Jinx, voz guardada). El instalador se arma en Windows:
+
+```bash
+./gradlew :desktop:packageMsi :desktop:packageExe
+```
+
+o solo, con el workflow **Jinx para Windows** de GitHub Actions. Para probar en Linux:
+`./gradlew :desktop:run`.
 
 ### Firmar la release
 

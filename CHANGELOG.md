@@ -3,6 +3,19 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## Jinx para Windows 1.0
+
+### Jinx llega a la compu
+- App para Windows con tu biblioteca: canciones, artistas, álbumes y favoritas, con buscador y portadas.
+- Reproductor con aleatorio, repetir, barra para adelantar y volumen.
+- **Radio Jinx** en la PC: la misma estación sin fin, que elige según la hora, lo que más
+  escuchas y lo que te saltas.
+- Jinx habla entre canciones con la misma personalidad del teléfono, con subtítulos en pantalla
+  y la música bajita mientras habla. Botón **Jinx, di algo** para que comente lo que suena.
+- Usa la misma carpeta que el teléfono: se trae la voz guardada de Jinx sin gastar créditos.
+- Sin claves también habla: usa sus frases guardadas y, si no tiene, la voz de Windows.
+- Tus claves se guardan solo en esa PC.
+
 ## 2.9
 
 ### Jinx se oye mejor y habla menos

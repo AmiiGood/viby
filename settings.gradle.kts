@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 rootProject.name = "Viby"
 include(":app")
 include(":core")
+include(":desktop")

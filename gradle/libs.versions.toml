@@ -21,6 +21,11 @@ desugar = "2.1.5"
 anthropic = "3.18.0"
 orgjson = "20260814"
 coroutines = "1.10.2"
+composeDesktop = "1.9.3"
+iconsDesktop = "1.7.3"
+bytedeco = "1.5.14"
+ffmpeg = "8.1.2-1.5.14"
+jaudiotaggerDesktop = "3.0.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -53,11 +58,18 @@ glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", versi
 androidx-palette = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
 anthropic-java = { group = "com.anthropic", name = "anthropic-java", version.ref = "anthropic" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "coroutines" }
+compose-icons-extended = { group = "org.jetbrains.compose.material", name = "material-icons-extended", version.ref = "iconsDesktop" }
+ffmpeg = { group = "org.bytedeco", name = "ffmpeg", version.ref = "ffmpeg" }
+javacv = { group = "org.bytedeco", name = "javacv", version.ref = "bytedeco" }
+javacpp = { group = "org.bytedeco", name = "javacpp", version.ref = "bytedeco" }
+jaudiotagger-desktop = { group = "net.jthink", name = "jaudiotagger", version.ref = "jaudiotaggerDesktop" }
 org-json = { group = "org.json", name = "json", version.ref = "orgjson" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugar" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose-desktop = { id = "org.jetbrains.compose", version.ref = "composeDesktop" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 
