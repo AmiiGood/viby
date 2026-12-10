@@ -3,6 +3,16 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## 2.9
+
+### Jinx se oye mejor y habla menos
+- Jinx se oye más fuerte: su voz sube y la música baja más mientras habla.
+- Frases más cortas: casi siempre una o dos oraciones. Las un poco más largas solo salen
+  de vez en cuando en Radio Jinx.
+- Ya no susurra (debajo de la música no se oía).
+- Los audios guardados de Jinx ya no aparecen entre tus canciones.
+- Lo que ya estaba guardado con susurros o demasiado largo deja de sonar.
+
 ## 2.8.1
 
 - En Ajustes, debajo de **Probar la voz de Jinx**, ahora dice con qué modelo de ElevenLabs

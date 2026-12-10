@@ -205,6 +205,7 @@ object FonotecaJinx {
             runCatching {
                 val lista = audios ?: return@runCatching
                 val voz = carpetaVoz(crear = true) ?: return@runCatching
+                if (voz.findFile(".nomedia") == null) voz.createFile("application/octet-stream", ".nomedia")
                 val hay = voz.listFiles().mapNotNullTo(HashSet()) { it.name }
                 lista.filter { it.archivo !in hay }.forEach { a ->
                     val local = File(dir, a.archivo).takeIf { it.exists() } ?: return@forEach

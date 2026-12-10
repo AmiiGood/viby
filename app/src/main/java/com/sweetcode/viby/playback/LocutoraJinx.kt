@@ -1,6 +1,8 @@
 package com.sweetcode.viby.playback
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
@@ -302,12 +304,28 @@ class LocutoraJinx(
                 /* handleAudioFocus = */ false, // el foco lo lleva el principal
             )
             .build()
-            .also { v = it }
+            .also { p ->
+                v = p
+                // Refuerzo de volumen para la voz: ElevenLabs entrega audio más bajito que
+                // una canción masterizada, y debajo de la música apenas se oía.
+                val sesion = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
+                p.audioSessionId = sesion
+                refuerzo = runCatching {
+                    LoudnessEnhancer(sesion).apply {
+                        setTargetGain(REFUERZO_VOZ_MB)
+                        enabled = true
+                    }
+                }.getOrNull()
+            }
     }
+
+    private var refuerzo: LoudnessEnhancer? = null
 
     fun liberar() {
         cortar()
         prepJob?.cancel()
+        runCatching { refuerzo?.release() }
+        refuerzo = null
         runCatching { v?.release() }
         v = null
         voz.liberar()
@@ -318,7 +336,9 @@ class LocutoraJinx(
         /** Lo que enseña la burbuja mientras Jinx prepara la frase. */
         const val PENSANDO = "…"
         /** Volumen de la música mientras habla Jinx. */
-        const val VOLUMEN_DEBAJO = 0.25f
+        const val VOLUMEN_DEBAJO = 0.12f
+        /** Cuánto se sube la voz de Jinx, en milibeles (+9 dB). */
+        const val REFUERZO_VOZ_MB = 900
         const val BAJADA_MS = 350L
         const val SUBIDA_MS = 700L
         /** Si la canción ya avanzó más que esto, la frase llega tarde y no se dice. */

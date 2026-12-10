@@ -66,6 +66,8 @@ class MusicRepository(private val context: Context) {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val uri = Uri.parse(o.getString("uri"))
+                    // Cachés viejas pueden traer la voz guardada de Jinx: no son canciones.
+                    if ("/${Respaldo.CARPETA}/voz/" in Uri.decode(uri.toString())) continue
                     add(
                         Song(
                             id = uri.toString(),
@@ -106,7 +108,7 @@ class MusicRepository(private val context: Context) {
     private fun scanFolder(folderUri: Uri): List<Song> {
         val root = DocumentFile.fromTreeUri(context, folderUri) ?: return emptyList()
         val files = mutableListOf<DocumentFile>()
-        collectAudio(root, files)
+        collectAudio(root, files, raiz = true)
         return files.mapNotNull { readSong(it) }
             .sortedWith(
                 compareBy(
@@ -117,9 +119,16 @@ class MusicRepository(private val context: Context) {
             )
     }
 
-    private fun collectAudio(dir: DocumentFile, out: MutableList<DocumentFile>) {
-        for (child in dir.listFiles()) {
+    /**
+     * Junta los audios de [dir]. Se salta la carpeta «Jinx» de la raíz (respaldo y voz
+     * guardada de Jinx, que no son canciones) y cualquier carpeta con un «.nomedia».
+     */
+    private fun collectAudio(dir: DocumentFile, out: MutableList<DocumentFile>, raiz: Boolean = false) {
+        val hijos = dir.listFiles()
+        if (hijos.any { it.name == ".nomedia" }) return
+        for (child in hijos) {
             when {
+                child.isDirectory && raiz && child.name == Respaldo.CARPETA -> Unit
                 child.isDirectory -> collectAudio(child, out)
                 child.isFile && child.name.extension() in AUDIO_EXT -> out += child
             }

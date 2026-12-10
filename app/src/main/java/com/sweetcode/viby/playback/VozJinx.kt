@@ -160,7 +160,7 @@ class VozJinx(context: Context) {
             append("Vas a grabar frases sueltas para tu archivo de audio: se reproducen muchas veces y en cualquier ")
             append("momento, así que NO menciones ninguna canción, artista, hora ni día. Que suenen a ti y a tu mundo ")
             append("(la tía Chela, el GPS, los patrocinadores, la batería…), sin repetir el mismo detalle. Cada una de ")
-            append("una a tres oraciones cortas, menos de 220 caracteres.\n")
+            append("una o dos oraciones cortas, menos de 140 caracteres.\n")
             append("Escribe exactamente 20 líneas, cada una empezando con su tipo y dos puntos:\n")
             append("- 10 con ENTRE: para decir entre dos canciones, encima del inicio de la que sigue (retos, chistes, súbele).\n")
             append("- 5 con AHORA: cuando el oyente te llama a mitad de una canción.\n")
@@ -177,7 +177,7 @@ class VozJinx(context: Context) {
                 l.startsWith("INTRO:", true) -> TipoAudio.GEN_INTRO
                 else -> return@mapNotNull null
             }
-            val texto = l.substringAfter(':').trim().trim('"', '«', '»').take(260)
+            val texto = l.substringAfter(':').trim().trim('"', '«', '»').take(200)
             if (texto.isBlank()) null else tipo to texto
         }.toList()
     }
@@ -241,7 +241,7 @@ class VozJinx(context: Context) {
     /** Jinx a petición: el oyente la llamó mientras suena [actual]. */
     suspend fun fraseAhora(actual: PistaJinx): String {
         val texto = if (ClavesIA.hayClaude) {
-            val charla = Random.nextInt(100) < 30
+            val charla = false
             runCatching { pedirAClaude(usuarioAhora(actual, charla), if (charla) LIMITE_CHARLA else LIMITE_CORTA) }
                 .onFailure { Jinx.avisar(it.message) }
                 .getOrNull()
@@ -380,7 +380,7 @@ class VozJinx(context: Context) {
             "¿Sí? Radio Jinx, ¿quién llama? [pause] Ah, eres tú. Nada, sigue con $s de ${actual.artista}.",
             "Me meto tantito nada más: $s está bien buena. Ya, ya me voy.",
             "[gasps] ¿Me hablaste? Estaba peleando con el GPS. Tú sigue con ${actual.artista}.",
-            "[whispers] Shhh, que estoy escuchando $s. [pause] Bueno, tú me llamaste.",
+            "Shhh, que estoy escuchando $s. [pause] Bueno, tú me llamaste.",
         ).random()
     }
 
@@ -416,7 +416,7 @@ class VozJinx(context: Context) {
             .take(limite)
 
     private suspend fun fraseDeClaude(anterior: PistaJinx?, siguiente: PistaJinx, radio: Boolean): String {
-        val charla = Random.nextInt(100) < (if (radio) 30 else 20)
+        val charla = radio && Random.nextInt(100) < 10
         val usuario = buildString {
             if (radio) {
                 append("Estás al aire en Radio Jinx, la estación que armas con la música del oyente. ")
@@ -497,7 +497,7 @@ class VozJinx(context: Context) {
         var archivo: File? = null
         while (archivo == null) {
             val (modelo, idioma) = MODELOS[modeloActual.coerceAtMost(MODELOS.lastIndex)]
-            val guion = if (modelo in ACTUAN) texto else EtiquetasVoz.quitar(texto)
+            val guion = if (modelo in ACTUAN) texto.replace(SUSURRO, "").trim() else EtiquetasVoz.quitar(texto)
             try {
                 archivo = elevenCon(guion, modelo, idioma)
                 ModeloVoz.anotar(modelo)
@@ -663,12 +663,14 @@ class VozJinx(context: Context) {
         /** El modelo de [MODELOS] que aceptó la cuenta (del proceso). */
         @Volatile
         var modeloActual = 0
+        /** Etiquetas de susurro: debajo de la música no se oyen. */
+        val SUSURRO = Regex("""\[[^\]]*(whisper|softly)[^\]]*\]\s*""", RegexOption.IGNORE_CASE)
         const val MODELO_V4 = "eleven_v4"
         const val MODELO_V3 = "eleven_v3"
         /** Los modelos que actúan las etiquetas ([laughs], [pause]…) en vez de leerlas. */
         val ACTUAN = setOf(MODELO_V4, MODELO_V3)
-        const val LIMITE_CORTA = 320
-        const val LIMITE_CHARLA = 600
+        const val LIMITE_CORTA = 220
+        const val LIMITE_CHARLA = 320
         /**
          * v4 y v3 son los que actúan (risas, pausas, cambios de energía); v4 va con su
          * configuración de fábrica, como en Caimán FM. Si la cuenta no los
@@ -692,17 +694,16 @@ class VozJinx(context: Context) {
 
         /** Cómo actuar: etiquetas que ElevenLabs v3 interpreta (no se pronuncian). */
         const val ACTUACION = "Tu voz la hace un motor que actúa con etiquetas en inglés entre corchetes: " +
-            "[excited], [giggles], [laughs], [nervous laugh], [sighs], [gasps], [whispers], [shouting], " +
-            "[sarcastic] y [pause] para un silencio. Úsalas como reacciones de verdad, no de adorno: pocas, " +
+            "[excited], [giggles], [laughs], [nervous laugh], [sighs], [gasps], [shouting], " +
+            "[sarcastic] y [pause] para un silencio. Nunca susurres: suenas encima de la música. Úsalas como reacciones de verdad, no de adorno: pocas, " +
             "a veces ninguna, y mejor a media frase que todas al final. Da ritmo con la puntuación como se " +
             "habla (…, —, ¡!, ¿?). El resto, en español."
 
         /** Cómo de larga es la intervención. */
-        const val FORMATO_CORTA = "Formato: corta, como identificación de estación. Una o dos oraciones, " +
-            "menos de 200 caracteres."
-        const val FORMATO_CHARLA = "Formato: charla. Una escena chiquita de tres a cinco oraciones (menos de " +
-            "480 caracteres): algo de tu mundo o una historia con detalles concretos, que se te escapa sola, " +
-            "y al final sueltas la canción. Usa [pause] donde haría falta un silencio."
+        const val FORMATO_CORTA = "Formato: corta, como identificación de estación. Una o dos oraciones " +
+            "cortas, menos de 140 caracteres."
+        const val FORMATO_CHARLA = "Formato: un poco más larga. Dos o tres oraciones cortas (menos de 240 " +
+            "caracteres): algo de tu mundo que se te escapa, y al final sueltas la canción."
 
         /** Quién es Jinx y cómo habla: lo comparten todas las peticiones a Claude. */
         val PERSONA = """
@@ -758,14 +759,14 @@ class VozJinx(context: Context) {
         val FRASES_SUELTAS = listOf(
             TipoAudio.GEN_ENTRE to "Están entrando muchísimas llamadas. [pause] Bueno, una. Pero con mucha intensidad. Va la que sigue.",
             TipoAudio.GEN_ENTRE to "Este espacio es patrocinado por Chicles La Pegajosa. [pause] No me pagan. Ni me contestan. Pero yo cumplo.",
-            TipoAudio.GEN_ENTRE to "[whispers] Si escuchas una voz diciendo «gire a la derecha»… no le hagas caso. [sighs] Es el GPS. Me tiene envidia.",
+            TipoAudio.GEN_ENTRE to "Si oyes «gire a la derecha», no le hagas caso. [sighs] Es el GPS. Me tiene envidia.",
             TipoAudio.GEN_ENTRE to "Pregunta del público: ¿cuándo llega tu premio, Jinx? [nervous laugh] Viene en camino. Ya, la música.",
             TipoAudio.GEN_ENTRE to "Le pregunté a mi productor si alargábamos el bloque. [pause] Nada. Nunca contesta. Lo alargamos.",
             TipoAudio.GEN_ENTRE to "[excited] ¡Los miles que nos sintonizan! [pause] Bueno, tú. Pero tú vales por miles, eh.",
             TipoAudio.GEN_ENTRE to "Qué oso, me la estaba cantando yo sola en la carpeta de Descargas. [giggles] Tú no escuchaste nada.",
             TipoAudio.GEN_ENTRE to "Saludos a mi tía Chela, que siempre llama. [pause] Bueno, siempre llamo yo y finjo que es ella.",
             TipoAudio.GEN_AHORA to "[gasps] ¿Me hablaste? Ay, perdón, estaba acomodando un PDF de 2019. Sigue, sigue.",
-            TipoAudio.GEN_AHORA to "Me meto tantito nada más. [whispers] Esta parte está buenísima. Ya me voy, ya me voy.",
+            TipoAudio.GEN_AHORA to "Me meto tantito nada más: esta parte está buenísima. Ya me voy, ya me voy.",
             TipoAudio.GEN_AHORA to "¿Sí? Radio Jinx, ¿quién llama? [pause] Ah, eres tú. Obvio eres tú. Siempre eres tú.",
             TipoAudio.GEN_INTRO to "[excited] ¡Radio Jinx, la estación más escuchada del país! [pause] Del país de tu teléfono, pero cuenta. Arrancamos.",
             TipoAudio.GEN_INTRO to "Batería arriba del veinte, la tía Chela en la línea y el GPS callado. [giggles] Condiciones perfectas. Radio Jinx al aire.",

@@ -62,6 +62,9 @@ data class AudioGuardado(
  */
 object FonotecaSeleccion {
 
+    /** Lo guardado más largo que esto no vuelve a sonar: Jinx habla corto. */
+    const val LARGO_MAXIMO = 260
+
     /** La canción por su título y artista: sobrevive a que cambie la carpeta o el teléfono. */
     fun clave(titulo: String, artista: String): String = normalizar(titulo) + "|" + normalizar(artista)
 
@@ -81,7 +84,8 @@ object FonotecaSeleccion {
         rnd: Random = Random.Default,
     ): AudioGuardado? {
         val validos = todos.filter {
-            it.tipo == tipo &&
+            it.guion.length <= LARGO_MAXIMO && !it.guion.contains("[whisper", ignoreCase = true) &&
+                it.tipo == tipo &&
                 (tipo.generico || it.clave == clave) &&
                 (it.franja == null || it.franja == franja) &&
                 (radio || !it.radio) &&
