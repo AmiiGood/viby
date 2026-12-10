@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sweetcode.viby.data.ArtistNamesTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T18:13:24.873Z" hostname="vm" time="0.013">
+  <properties/>
+  <testcase name="separa la coma cuando los dos son artistas de la biblioteca" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.004"/>
+  <testcase name="ignora mayusculas acentos y puntuacion" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.001"/>
+  <testcase name="separa las variantes de feat" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.001"/>
+  <testcase name="ignora el articulo inicial" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <testcase name="deja en paz un nombre normal" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <testcase name="no parte un grupo aunque una parte suya sea artista" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <testcase name="desenvuelve el parentesis" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.006"/>
+  <testcase name="combina feat con separador ambiguo" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <testcase name="separa feat aunque el otro no este en la biblioteca" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <testcase name="no separa la coma si el resto no son artistas" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <testcase name="no parte los nombres de grupo que llevan separadores" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.001"/>
+  <testcase name="el ampersand separa a dos artistas conocidos" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <testcase name="distingue artistas diferentes" classname="com.sweetcode.viby.data.ArtistNamesTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

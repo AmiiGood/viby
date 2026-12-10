@@ -19,6 +19,7 @@ glance = "1.1.1"
 palette = "1.0.0"
 desugar = "2.1.5"
 anthropic = "3.18.0"
+orgjson = "20260814"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -50,9 +51,11 @@ jaudiotagger = { group = "com.github.Adonai", name = "jaudiotagger", version.ref
 glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-palette = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
 anthropic-java = { group = "com.anthropic", name = "anthropic-java", version.ref = "anthropic" }
+org-json = { group = "org.json", name = "json", version.ref = "orgjson" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugar" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 

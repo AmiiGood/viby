@@ -16,6 +16,7 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.sweetcode.viby.data.ArtistImages
 import com.sweetcode.viby.data.ArtistInfo
 import com.sweetcode.viby.data.ArtistNames
+import com.sweetcode.viby.data.agrupar
 import com.sweetcode.viby.data.Artista
 import com.sweetcode.viby.data.MusicRepository
 import com.sweetcode.viby.model.Song
