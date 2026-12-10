@@ -17,6 +17,8 @@ kotlin {
 dependencies {
     // Android ya trae org.json; el escritorio la agrega por su cuenta.
     compileOnly(libs.org.json)
+    api(libs.anthropic.java)
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
 }

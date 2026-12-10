@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.sweetcode.viby.data.ArtistAliasTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T18:13:24.828Z" hostname="vm" time="0.043">
+<testsuite name="com.sweetcode.viby.data.ArtistAliasTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T18:15:27.275Z" hostname="vm" time="0.07">
   <properties/>
-  <testcase name="al unir se juntan las canciones bajo el destino" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.03"/>
+  <testcase name="al unir se juntan las canciones bajo el destino" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.043"/>
   <testcase name="un ciclo guardado no cuelga la app" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.001"/>
   <testcase name="unir no afecta a los demas" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.003"/>
   <testcase name="el destino elegido es el que da el nombre aunque tenga menos canciones" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.003"/>
-  <testcase name="sin unir son dos artistas" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.001"/>
-  <testcase name="las uniones encadenadas llegan hasta el final" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.001"/>
+  <testcase name="sin unir son dos artistas" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.008"/>
+  <testcase name="las uniones encadenadas llegan hasta el final" classname="com.sweetcode.viby.data.ArtistAliasTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

@@ -38,6 +38,7 @@ object ClavesIA {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         _anthropic.value = p.getString(K_ANTHROPIC, "").orEmpty()
+        ClaudeIA.claveDe = { _anthropic.value }
         _eleven.value = p.getString(K_ELEVEN, "").orEmpty()
         _vozEleven.value = p.getString(K_VOZ, "").orEmpty()
     }

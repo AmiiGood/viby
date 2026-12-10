@@ -33,13 +33,17 @@ object ClaudeIA {
     /** Modelo para todo: playlists y frases de Jinx. */
     const val MODELO = "claude-opus-5-5"
 
+    /** De dónde sale la API key: cada app (teléfono o PC) la pone al arrancar. */
+    @Volatile
+    var claveDe: () -> String = { "" }
+
     private var cliente: AnthropicClient? = null
     private var claveDelCliente: String? = null
 
     /** El cliente se reutiliza mientras no cambie la clave (guarda su pool de conexiones). */
     @Synchronized
     private fun cliente(): AnthropicClient {
-        val clave = ClavesIA.anthropic.value
+        val clave = claveDe()
         if (clave.isBlank()) throw ErrorIA("Pon tu API key de Claude en Ajustes.")
         cliente?.takeIf { claveDelCliente == clave }?.let { return it }
         cliente?.close()
