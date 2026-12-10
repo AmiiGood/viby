@@ -146,13 +146,14 @@ apps de música.
 
 Jinx también vive en la compu, con tu misma música y la misma Jinx:
 
-1. Descarga **Jinx-Windows** de la [última ejecución de "Jinx para Windows"](https://github.com/AmiiGood/jinx-music/actions/workflows/jinx-windows.yml)
-   (abre la ejecución más reciente y baja el archivo de abajo).
-2. Instala con el `.msi` (o el `.exe`). Si prefieres no instalar nada, usa `Jinx-portatil.zip`:
-   descomprímelo y abre `Jinx.exe`.
-3. Elige tu carpeta de música. Si es la misma que sincronizas con el teléfono, Jinx se trae
+1. Abre la [última ejecución de "Jinx para Windows"](https://github.com/AmiiGood/jinx-music/actions/workflows/jinx-windows.yml)
+   y, hasta abajo, descarga **una** de estas (todas traen lo mismo):
+   - **Jinx-instalador-msi**: descomprime y abre el `.msi` para instalar.
+   - **Jinx-instalador-exe**: igual, con instalador `.exe`.
+   - **Jinx-portatil**: sin instalar; descomprime y abre `Jinx/Jinx.exe`.
+2. Elige tu carpeta de música. Si es la misma que sincronizas con el teléfono, Jinx se trae
    su voz guardada y no gasta créditos repitiendo frases.
-4. *(Opcional)* En **Ajustes**, pon tus claves; se guardan solo en esa PC.
+3. *(Opcional)* En **Ajustes**, pon tus claves; se guardan solo en esa PC.
 
 Windows puede avisar que la app "no es reconocida" porque no está firmada:
 **Más información → Ejecutar de todas formas**.
