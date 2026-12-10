@@ -68,16 +68,26 @@ val prepararNativos by tasks.registering(Sync::class) {
 compose.desktop {
     application {
         mainClass = "com.sweetcode.viby.escritorio.MainKt"
-        jvmArgs += listOf("-Dfile.encoding=UTF-8")
+        jvmArgs += listOf(
+            "-Dfile.encoding=UTF-8",
+            // Mac: barra de título oscura, como el resto de la app (en Windows se ignora).
+            "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua",
+        )
         nativeDistributions {
             appResourcesRootDir.set(layout.buildDirectory.dir("nativos"))
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Jinx"
             packageVersion = "1.0.1"
             description = "Tu música con Jinx"
             vendor = "SweetCode"
             // java.prefs/java.sql: los usan librerías; jdk.unsupported: JavaCPP.
             modules("java.prefs", "java.sql", "java.naming", "jdk.unsupported", "jdk.crypto.ec")
+            macOS {
+                bundleID = "com.sweetcode.viby.escritorio"
+                dockName = "Jinx"
+                appCategory = "public.app-category.music"
+                iconFile.set(project.file("src/main/resources/jinx.icns"))
+            }
             windows {
                 menu = true
                 shortcut = true

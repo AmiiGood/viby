@@ -80,7 +80,7 @@ private fun usarNativosDeLaApp() {
 
 fun main(args: Array<String>) {
     usarNativosDeLaApp()
-    // Prueba de la compilación en Windows: carga FFmpeg, anota el resultado y sale.
+    // Prueba de la compilación (Windows y Mac): carga FFmpeg, anota el resultado y sale.
     if (args.size == 2 && args[0] == "--probar-ffmpeg") {
         val r = runCatching { "ok ${org.bytedeco.ffmpeg.global.avcodec.avcodec_version()}" }.getOrElse { "error $it" }
         java.io.File(args[1]).writeText(r)
@@ -104,8 +104,21 @@ fun main(args: Array<String>) {
     }
 }
 
-/** Abre el selector de carpetas de Windows. */
+/** Abre el selector de carpetas del sistema. */
 fun elegirCarpetaDialogo(actual: String): String? {
+    if (Rutas.esMac) {
+        // En Mac, el selector nativo de Finder (el de Swing se ve fuera de lugar).
+        System.setProperty("apple.awt.fileDialogForDirectories", "true")
+        try {
+            val d = java.awt.FileDialog(null as java.awt.Frame?, "¿Dónde está tu música?", java.awt.FileDialog.LOAD)
+            d.directory = actual.ifBlank { System.getProperty("user.home") + "/Music" }
+            d.isVisible = true
+            val nombre = d.file ?: return null
+            return java.io.File(d.directory, nombre).absolutePath
+        } finally {
+            System.setProperty("apple.awt.fileDialogForDirectories", "false")
+        }
+    }
     val ch = JFileChooser(actual.ifBlank { System.getProperty("user.home") })
     ch.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
     ch.dialogTitle = "¿Dónde está tu música?"

@@ -127,7 +127,7 @@ class ElevenLabs(private val ajustes: Ajustes) {
 }
 
 /**
- * La voz guardada de Jinx en la PC (%APPDATA%\Jinx\voz). Al arrancar trae lo que
+ * La voz guardada de Jinx en la compu (carpeta de datos de Jinx, en voz/). Al arrancar trae lo que
  * grabó el teléfono en <tu música>\Jinx\voz, si sincronizas esa carpeta: así no
  * vuelves a pagar esos audios. La carpeta del teléfono solo se lee, nunca se toca.
  */

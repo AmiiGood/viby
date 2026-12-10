@@ -142,7 +142,7 @@ fun PantallaAjustes(app: App) {
 
         item {
             Tarjeta("Claves") {
-                Text("Se guardan solo en esta PC. Nunca se suben a ningún lado.", color = Colores.apagado, style = MaterialTheme.typography.bodySmall)
+                Text("Se guardan solo en esta compu. Nunca se suben a ningún lado.", color = Colores.apagado, style = MaterialTheme.typography.bodySmall)
                 CampoClave("Clave de Claude (Anthropic)", aj.claveClaude, oculta = true)
                 CampoClave("Clave de ElevenLabs", aj.claveEleven, oculta = true) { app.eleven.reintentar() }
                 CampoClave("Voice ID de ElevenLabs", aj.vozEleven, oculta = false) { app.eleven.reintentar() }

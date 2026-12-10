@@ -8,12 +8,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Dónde guarda Jinx sus cosas en la PC: %APPDATA%\Jinx en Windows. */
+/** Dónde guarda Jinx sus cosas: %APPDATA%\Jinx en Windows, Application Support en Mac. */
 object Rutas {
+    val esMac: Boolean = System.getProperty("os.name").lowercase().contains("mac")
+
     val datos: File = run {
         val appdata = System.getenv("APPDATA")
-        val base = if (!appdata.isNullOrBlank()) File(appdata, "Jinx")
-        else File(System.getProperty("user.home"), ".config/jinx")
+        val casa = System.getProperty("user.home")
+        val base = when {
+            !appdata.isNullOrBlank() -> File(appdata, "Jinx")
+            esMac -> File(casa, "Library/Application Support/Jinx")
+            else -> File(casa, ".config/jinx")
+        }
         base.apply { mkdirs() }
     }
 
@@ -32,7 +38,7 @@ object Rutas {
 
 /**
  * Ajustes de la app, en ajustes.json. Las claves de Claude y ElevenLabs viven solo
- * aquí, en tu usuario de Windows: no se suben a ningún lado.
+ * aquí, en tu usuario de la compu: no se suben a ningún lado.
  */
 class Ajustes(private val archivo: File = Rutas.archivo("ajustes.json")) {
 

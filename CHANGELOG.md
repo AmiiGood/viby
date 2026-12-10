@@ -3,7 +3,9 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
-## Jinx para Windows 1.0.1
+## Jinx para Windows y Mac 1.0.1
+
+- **Nuevo: Jinx para Mac** (chip Apple, M1 o más nuevo), con la misma biblioteca, Radio Jinx y voz guardada.
 
 - Arreglado: algunos antivirus (como Trend Micro) marcaban Jinx como ransomware al abrirla.
   Ahora el decodificador de audio viene listo dentro de la app y ya no se desempaca en tu

@@ -142,7 +142,7 @@ veces hasta activar el modo desarrollador, y en el menú ⋮ → **Configuració
 desarrolladores** activa **Fuentes desconocidas**. Listo: Jinx aparece con las demás
 apps de música.
 
-### 💻 En tu PC con Windows
+### 💻 En tu compu: Windows
 
 Jinx también vive en la compu, con tu misma música y la misma Jinx:
 
@@ -157,6 +157,18 @@ Jinx también vive en la compu, con tu misma música y la misma Jinx:
 
 Windows puede avisar que la app "no es reconocida" porque no está firmada:
 **Más información → Ejecutar de todas formas**.
+
+### 🍎 En tu Mac
+
+1. En la misma página, descarga **Jinx-mac**, descomprímelo y abre el `.dmg`.
+2. Arrastra **Jinx** a **Aplicaciones**.
+3. La primera vez, macOS la bloquea porque no está firmada con una cuenta de Apple:
+   ábrela, cierra el aviso y ve a **Ajustes del Sistema → Privacidad y seguridad**;
+   hasta abajo dale **Abrir de todas formas**. Solo se hace una vez.
+4. Si macOS dice que "está dañada", abre la Terminal y pega
+   `xattr -dr com.apple.quarantine /Applications/Jinx.app`; luego ábrela normal.
+
+Jinx para Mac es para Mac con chip Apple (M1 o más nuevo).
 
 <p align="center"><img src="docs/marca/separador.svg" width="100%" alt=""></p>
 
