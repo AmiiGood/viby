@@ -26,6 +26,9 @@ val plataforma: String = run {
     }
 }
 
+/** Las librerías nativas de FFmpeg (DLL en Windows) para el sistema donde se compila. */
+val nativos: Configuration by configurations.creating
+
 dependencies {
     implementation(project(":core"))
     implementation(compose.desktop.currentOs)
@@ -39,10 +42,27 @@ dependencies {
     // Solo FFmpegFrameGrabber: sin OpenCV ni el resto de lo que javacv arrastra.
     implementation(libs.javacv) { isTransitive = false }
     implementation(libs.ffmpeg)
-    implementation(variantOf(libs.ffmpeg) { classifier(plataforma) })
     implementation(libs.javacpp)
-    implementation(variantOf(libs.javacpp) { classifier(plataforma) })
+    // Lo nativo no va en el classpath: se desempaca aquí al compilar (ver prepararNativos).
+    nativos(variantOf(libs.ffmpeg) { classifier(plataforma) })
+    nativos(variantOf(libs.javacpp) { classifier(plataforma) })
     testImplementation(libs.junit)
+}
+
+/*
+ * Las DLL de FFmpeg van ya desempacadas dentro de la app. Si no, JavaCPP las escribe
+ * en la carpeta del usuario al reproducir y las carga de ahí: los antivirus lo ven
+ * como un programa que suelta y ejecuta DLLs (falso positivo de ransomware).
+ * Los ejecutables ffmpeg/ffprobe que vienen en el paquete no se usan y se quedan fuera.
+ */
+val prepararNativos by tasks.registering(Sync::class) {
+    from(nativos.elements.map { jars -> jars.map { zipTree(it) } }) {
+        include("org/bytedeco/**/$plataforma/**")
+        exclude("**/ffmpeg", "**/ffprobe", "**/*.exe")
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("nativos/common/nativos"))
 }
 
 compose.desktop {
@@ -50,9 +70,10 @@ compose.desktop {
         mainClass = "com.sweetcode.viby.escritorio.MainKt"
         jvmArgs += listOf("-Dfile.encoding=UTF-8")
         nativeDistributions {
+            appResourcesRootDir.set(layout.buildDirectory.dir("nativos"))
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Jinx"
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.1"
             description = "Tu música con Jinx"
             vendor = "SweetCode"
             // java.prefs/java.sql: los usan librerías; jdk.unsupported: JavaCPP.
@@ -70,3 +91,5 @@ compose.desktop {
         }
     }
 }
+
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(prepararNativos) }

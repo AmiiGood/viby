@@ -65,7 +65,27 @@ enum class Seccion(val nombre: String, val icono: ImageVector) {
     AJUSTES("Ajustes", Icons.Rounded.Settings),
 }
 
-fun main() {
+/**
+ * FFmpeg se carga de las DLL que trae la app (resources/nativos), sin desempacar nada
+ * en la carpeta del usuario: eso es lo que hacía saltar a los antivirus.
+ */
+private fun usarNativosDeLaApp() {
+    val dir = System.getProperty("compose.application.resources.dir")
+        ?.let { java.io.File(it, "nativos") }?.takeIf { it.isDirectory } ?: return
+    System.setProperty("org.bytedeco.javacpp.pathsFirst", "true")
+    System.setProperty("org.bytedeco.javacpp.cacheLibraries", "false")
+    val antes = System.getProperty("java.library.path").orEmpty()
+    System.setProperty("java.library.path", dir.absolutePath + java.io.File.pathSeparator + antes)
+}
+
+fun main(args: Array<String>) {
+    usarNativosDeLaApp()
+    // Prueba de la compilación en Windows: carga FFmpeg, anota el resultado y sale.
+    if (args.size == 2 && args[0] == "--probar-ffmpeg") {
+        val r = runCatching { "ok ${org.bytedeco.ffmpeg.global.avcodec.avcodec_version()}" }.getOrElse { "error $it" }
+        java.io.File(args[1]).writeText(r)
+        return
+    }
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
     val app = App()
     application {

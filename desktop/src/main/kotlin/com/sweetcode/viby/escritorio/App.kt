@@ -56,7 +56,7 @@ class App {
         eleven.reintentar()
         val falsa = Cancion("prueba", "", "tu canción favorita", "quien tú quieras", "", 0)
         val loc = jinx.transicion(null, falsa, radio = false) ?: return null
-        kotlinx.coroutines.withContext(Dispatchers.IO) { ReproductorVoz.decir(loc.archivo, 0.9f) }
+        loc.archivo?.let { kotlinx.coroutines.withContext(Dispatchers.IO) { ReproductorVoz.decir(it, 0.9f) } }
         return loc.texto
     }
 

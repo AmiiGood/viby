@@ -29,7 +29,7 @@ private fun Cancion.pista() = PistaJinx(titulo, artista)
 /**
  * Qué dice Jinx y con qué voz, igual que en el teléfono: Claude escribe (con el
  * guion compartido), ElevenLabs pone la voz y todo lo nuevo se guarda para reusarlo.
- * Sin ElevenLabs, usa lo guardado y, al final, la voz de Windows.
+ * Sin ElevenLabs, usa lo guardado y, al final, te lo escribe en pantalla.
  */
 class JinxEscritorio(
     private val ajustes: Ajustes,
@@ -121,8 +121,8 @@ class JinxEscritorio(
             }
             if (!primeroGuardado) guardado()?.let { return@withContext it }
         }
-        val t = limpio(texto)
-        VozDeWindows.sintetizar(t)?.let { Locucion(t, it) }
+        // Sin voz disponible: te lo dice por escrito.
+        Locucion(limpio(texto), null)
     }
 
     /** Graba unas 20 frases sueltas de reserva. Devuelve cuántas guardó. */
@@ -265,10 +265,16 @@ class Locutora(
     private suspend fun decir(loc: Locucion) {
         _diciendo.value = loc.texto
         try {
+            val archivo = loc.archivo
+            if (archivo == null) {
+                // Solo subtítulo: el tiempo de leerlo con calma.
+                delay((loc.texto.length * 70L).coerceIn(3_500L, 9_000L))
+                return
+            }
             reproductor.atenuacion = VOLUMEN_DEBAJO
             delay(250)
             withContext(Dispatchers.IO) {
-                ReproductorVoz.decir(loc.archivo, ajustes.volumen.valor.toFloat().coerceAtLeast(0.35f))
+                ReproductorVoz.decir(archivo, ajustes.volumen.valor.toFloat().coerceAtLeast(0.35f))
             }
         } finally {
             reproductor.atenuacion = 1f

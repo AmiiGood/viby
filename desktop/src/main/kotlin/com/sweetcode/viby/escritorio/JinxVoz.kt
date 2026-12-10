@@ -127,38 +127,6 @@ class ElevenLabs(private val ajustes: Ajustes) {
 }
 
 /**
- * La voz de Windows, para cuando no hay ElevenLabs ni nada guardado. Escribe el
- * texto a un archivo y PowerShell lo lee de ahí (nunca se mete en el comando).
- */
-object VozDeWindows {
-    val disponible: Boolean = System.getProperty("os.name").lowercase().contains("win")
-
-    suspend fun sintetizar(texto: String): File? = withContext(Dispatchers.IO) {
-        if (!disponible) return@withContext null
-        runCatching {
-            val dir = File(System.getProperty("java.io.tmpdir"), "jinx-voz").apply { mkdirs() }
-            val entrada = File(dir, "texto_${System.nanoTime()}.txt").apply { writeText(texto, Charsets.UTF_8) }
-            val salida = File(dir, "windows_${System.nanoTime()}.wav")
-            val script = "Add-Type -AssemblyName System.Speech;" +
-                "\$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;" +
-                "\$v = \$s.GetInstalledVoices() | Where-Object { \$_.VoiceInfo.Culture.Name -like 'es*' } | Select-Object -First 1;" +
-                "if (\$v) { \$s.SelectVoice(\$v.VoiceInfo.Name) };" +
-                "\$s.SetOutputToWaveFile(\$env:JINX_SALIDA);" +
-                "\$s.Speak([IO.File]::ReadAllText(\$env:JINX_TEXTO, [Text.Encoding]::UTF8));" +
-                "\$s.Dispose()"
-            val pb = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
-            pb.environment()["JINX_TEXTO"] = entrada.path
-            pb.environment()["JINX_SALIDA"] = salida.path
-            val p = pb.redirectErrorStream(true).start()
-            p.inputStream.readAllBytes()
-            p.waitFor(30, TimeUnit.SECONDS)
-            entrada.delete()
-            salida.takeIf { it.exists() && it.length() > 0 }
-        }.getOrNull()
-    }
-}
-
-/**
  * La voz guardada de Jinx en la PC (%APPDATA%\Jinx\voz). Al arrancar trae lo que
  * grabó el teléfono en <tu música>\Jinx\voz, si sincronizas esa carpeta: así no
  * vuelves a pagar esos audios. La carpeta del teléfono solo se lee, nunca se toca.
@@ -232,7 +200,8 @@ class FonotecaEscritorio(private val ajustes: Ajustes) {
 }
 
 /** Lo que Jinx va a decir: el texto limpio (subtítulos) y su audio. */
-class Locucion(val texto: String, val archivo: File)
+/** Lo que dice Jinx; sin [archivo] solo se muestra como subtítulo. */
+class Locucion(val texto: String, val archivo: File?)
 
 /** Avisos para enseñar en la app (ElevenLabs sin créditos, Claude sin clave, etc.). */
 object Avisos {

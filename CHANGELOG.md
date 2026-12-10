@@ -3,6 +3,13 @@
 Todo lo que cambia en cada versión. El APK de cada una está en
 [Releases](https://github.com/AmiiGood/jinx-music/releases).
 
+## Jinx para Windows 1.0.1
+
+- Arreglado: algunos antivirus (como Trend Micro) marcaban Jinx como ransomware al abrirla.
+  Ahora el decodificador de audio viene listo dentro de la app y ya no se desempaca en tu
+  carpeta de usuario; tampoco se usa PowerShell para nada.
+- Sin claves ni frases guardadas, Jinx te escribe lo que diría en pantalla (antes usaba la voz de Windows).
+
 ## Jinx para Windows 1.0
 
 ### Jinx llega a la compu

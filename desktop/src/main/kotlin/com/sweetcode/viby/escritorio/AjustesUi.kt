@@ -97,7 +97,7 @@ fun PantallaAjustes(app: App) {
                         probando = true
                         alcance.launch {
                             val t = runCatching { app.probarVoz() }.getOrNull()
-                            if (t == null) Avisos.poner("Jinx no pudo hablar: revisa tus claves.")
+                            Avisos.poner(if (t == null) "Jinx no pudo hablar: revisa tus claves." else "Jinx: $t")
                             probando = false
                         }
                     }, enabled = !probando) { Text(if (probando) "Hablando…" else "Probar la voz de Jinx") }
@@ -147,7 +147,7 @@ fun PantallaAjustes(app: App) {
                 CampoClave("Clave de ElevenLabs", aj.claveEleven, oculta = true) { app.eleven.reintentar() }
                 CampoClave("Voice ID de ElevenLabs", aj.vozEleven, oculta = false) { app.eleven.reintentar() }
                 Text(
-                    "Sin claves, Jinx usa sus frases guardadas y, si no tiene, la voz de Windows.",
+                    "Sin claves, Jinx usa sus frases guardadas y, si no tiene, te lo escribe en pantalla.",
                     color = Colores.apagado, style = MaterialTheme.typography.bodySmall,
                 )
             }

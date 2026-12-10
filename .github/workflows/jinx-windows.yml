@@ -30,6 +30,17 @@ jobs:
         run: ./gradlew --no-daemon :core:test
       - name: Instaladores
         run: ./gradlew --no-daemon :desktop:packageMsi :desktop:packageExe :desktop:createDistributable
+      - name: Comprobar que FFmpeg carga sin desempacar nada
+        shell: pwsh
+        run: |
+          $app = "desktop/build/compose/binaries/main/app/Jinx"
+          Remove-Item -Recurse -Force "$env:USERPROFILE\.javacpp" -ErrorAction SilentlyContinue
+          Start-Process "$app/Jinx.exe" -ArgumentList "--probar-ffmpeg", "`"$pwd\ffmpeg.txt`"" -Wait
+          Get-Content ffmpeg.txt
+          if (-not (Select-String -Path ffmpeg.txt -Pattern '^ok')) { throw "FFmpeg no cargó" }
+          if (Test-Path "$env:USERPROFILE\.javacpp\cache") { throw "Se desempacaron DLL en la carpeta del usuario" }
+          if (Get-ChildItem -Recurse $app -Include ffmpeg.exe, ffprobe.exe) { throw "Se colaron ffmpeg.exe o ffprobe.exe" }
+          Get-ChildItem "$app/app/resources/nativos" | Select-Object Name, Length
       # Una descarga por opción, para bajar solo la que quieras.
       - uses: actions/upload-artifact@v5
         with:
